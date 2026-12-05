@@ -1,6 +1,4 @@
-fastapi
-uvicorn
-python-multipart
+
 python-dotenv
 requests
 pillow
@@ -12,3 +10,12 @@ deepagents
 # optional, only for ScaleDown summarization:
 langchain-scaledown
 pytest
+fastapi
+uvicorn[standard]
+daytona[v0-sdk]
+langchain-deepseek
+langgraph
+livekit-api
+livekit-agents[deepgram,groq,silero,langchain]
+langchain-openai
+python-dotenv
