@@ -1,4 +1,3 @@
-# Cloud deploy (Linux): website and voice worker. No Windows-only packages.
 fastapi
 uvicorn[standard]
 python-dotenv
@@ -8,4 +7,3 @@ langchain-deepseek
 langchain-openai
 langgraph
 livekit-api
-livekit-agents[deepgram,groq,silero,langchain]
