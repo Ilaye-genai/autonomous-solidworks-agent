@@ -20,8 +20,8 @@ from pydantic import BaseModel
 
 MAX_STEPS = 12  # max tool calls per user message
 ROOT = Path(__file__).parent
-MODELS = ROOT / "models"
-MODELS.mkdir(exist_ok=True)
+MODELS = Path("/tmp/models") if os.getenv("VERCEL") else ROOT / "models"
+MODELS.mkdir(parents=True, exist_ok=True)
 
 # PROVIDER=deepseek (default) or PROVIDER=openrouter, set in .env
 if os.getenv("PROVIDER", "deepseek") == "openrouter":
