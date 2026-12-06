@@ -104,9 +104,9 @@ async def entrypoint(ctx: JobContext):
     main.emitters[sid] = emit
 
     try:
-        stt = (groq.STT(model="whisper-large-v3-turbo", language="en")
-               if os.getenv("STT_PROVIDER") == "groq"
-               else deepgram.STT(model="nova-3", language="en"))
+        stt = groq.STT(model="whisper-large-v3-turbo", language="en")
+              # if os.getenv("STT_PROVIDER") == "groq"
+              # else deepgram.STT(model="nova-3", language="en"))
         # The checkpointer keeps tool calls (and so the CadQuery code) between turns.
         # LiveKit's own history only holds the spoken words.
         graph = main.make_agent(checkpointer=MemorySaver(), system=main.SYSTEM + VOICE_RULES,

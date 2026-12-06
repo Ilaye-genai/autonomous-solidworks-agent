@@ -1,21 +1,11 @@
-
-python-dotenv
-requests
-pillow
-pywin32
-langchain-openai
-langchain-core
-langgraph
-deepagents
-# optional, only for ScaleDown summarization:
-langchain-scaledown
-pytest
+# Cloud deploy (Linux): website and voice worker. No Windows-only packages.
 fastapi
 uvicorn[standard]
+python-dotenv
 daytona[v0-sdk]
+langchain
 langchain-deepseek
+langchain-openai
 langgraph
 livekit-api
 livekit-agents[deepgram,groq,silero,langchain]
-langchain-openai
-python-dotenv
