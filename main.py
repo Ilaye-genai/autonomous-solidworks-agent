@@ -1,5 +1,5 @@
 """CAD agent backend: chat -> LLM -> CadQuery code -> Daytona sandbox -> GLB/STEP -> browser."""
-import json, os, queue, re, shutil, threading, time, uuid
+import hmac, json, os, queue, re, shutil, threading, time, uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,7 +8,7 @@ load_dotenv()
 
 from daytona import Daytona
 from daytona.v0 import CreateSandboxFromImageParams, Image, Resources
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from langchain.agents import create_agent
@@ -147,8 +147,9 @@ def run_cadquery(code: str, config: RunnableConfig, color: str = DEFAULT_COLOR, 
     return json.dumps(execute_cadquery(sid, code, color, finish, emitters[sid]))
 
 
-def make_agent(checkpointer=None, system=SYSTEM):
-    return create_agent(model, [run_cadquery], system_prompt=system, checkpointer=checkpointer)
+def make_agent(checkpointer=None, system=SYSTEM, middleware=()):
+    return create_agent(model, [run_cadquery], system_prompt=system, checkpointer=checkpointer,
+                        middleware=list(middleware))
 
 
 agent = make_agent(MemorySaver())  # history lives in server memory only, never on disk
@@ -268,14 +269,34 @@ def voice_token(session_id: str):
     try:
         from livekit import api
         sid = clean(session_id)
+        # A new room for every call: LiveKit only dispatches the agent when a room is first created.
+        room = f"cad-{sid}-{uuid.uuid4().hex[:6]}"
         jwt = (api.AccessToken(os.environ["LIVEKIT_API_KEY"], os.environ["LIVEKIT_API_SECRET"])
                .with_identity(f"user-{sid}")
-               .with_grants(api.VideoGrants(room_join=True, room=f"cad-{sid}"))
+               .with_grants(api.VideoGrants(room_join=True, room=room))
                .with_room_config(api.RoomConfiguration(agents=[api.RoomAgentDispatch(agent_name="cad-agent")]))
                .to_jwt())
         return {"url": os.environ["LIVEKIT_URL"], "token": jwt}
     except Exception as e:
-        return JSONResponse({"detail": f"Voice is not configured: {type(e).__name__}"}, status_code=503)
+        return JSONResponse({"detail": f"Voice is not configured: {type(e).__name__}: {e}"}, status_code=503)
+
+
+@app.put("/api/internal/upload/{sid}/{name}")
+async def upload(sid: str, name: str, request: Request, x_upload_token: str = Header("")):
+    """The voice worker runs on another machine; it sends the files it built here."""
+    expected = os.getenv("UPLOAD_TOKEN", "")
+    if not expected or not hmac.compare_digest(x_upload_token.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Bad upload token")
+    if sid != clean(sid) or not re.fullmatch(r"[0-9a-f]{8}\.(glb|step)", name):
+        raise HTTPException(status_code=400, detail="Bad file name")
+    body = await request.body()
+    if len(body) > 25_000_000:
+        raise HTTPException(status_code=413, detail="File too large")
+    folder = MODELS / sid
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_bytes(body)
+    last_active[sid] = time.time()  # so the janitor cleans it up later
+    return {"ok": True}
 
 
 @app.get("/")

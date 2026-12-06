@@ -1,0 +1,518 @@
+diff --git a/.dockerignore b/.dockerignore
+new file mode 100644
+index 0000000..a20cb94
+--- /dev/null
++++ b/.dockerignore
+@@ -0,0 +1,9 @@
++.git
++.env
++.env.*
++venv/
++.venv/
++__pycache__/
++models/
++solidworks-agent/
++static/
+diff --git a/Dockerfile b/Dockerfile
+new file mode 100644
+index 0000000..d0077e3
+--- /dev/null
++++ b/Dockerfile
+@@ -0,0 +1,22 @@
++# The VOICE WORKER only. The website is deployed separately.
++FROM python:3.12-slim
++ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
++
++RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
++    && rm -rf /var/lib/apt/lists/*
++
++RUN adduser --disabled-password --gecos "" --uid 10001 appuser
++WORKDIR /app
++
++COPY requirements-cloud.txt .
++RUN pip install -r requirements-cloud.txt
++
++COPY --chown=appuser:appuser main.py voice_agent.py ./
++# main.py creates and writes models/, so the non-root user must own it
++RUN mkdir models && chown appuser:appuser models
++
++# Fail the BUILD, not the first call, if a package is missing
++RUN python -c "import langchain.agents, daytona.v0, livekit.plugins.langchain, livekit.plugins.silero"
++
++USER appuser
++CMD ["python", "voice_agent.py", "start"]
+diff --git a/env.web-voice.example b/env.web-voice.example
+new file mode 100644
+index 0000000..7c8f193
+--- /dev/null
++++ b/env.web-voice.example
+@@ -0,0 +1,17 @@
++# Both the website and the voice worker
++DEEPSEEK_API_KEY=
++DAYTONA_API_KEY=
++
++# Website only (LiveKit Cloud injects these into the worker for you)
++LIVEKIT_URL=wss://your-project.livekit.cloud
++LIVEKIT_API_KEY=
++LIVEKIT_API_SECRET=
++
++# Voice worker only
++DEEPGRAM_API_KEY=
++# STT_PROVIDER=groq
++# GROQ_API_KEY=
++# WEB_URL=https://your-website.example.com   (leave unset when running both on one computer)
++
++# Website AND worker, same long random value (needed when WEB_URL is set)
++UPLOAD_TOKEN=
+diff --git a/main.py b/main.py
+index b46ab4a..b778e25 100644
+--- a/main.py
++++ b/main.py
+@@ -1,5 +1,5 @@
+ """CAD agent backend: chat -> LLM -> CadQuery code -> Daytona sandbox -> GLB/STEP -> browser."""
+-import json, os, queue, re, shutil, threading, time, uuid
++import hmac, json, os, queue, re, shutil, threading, time, uuid
+ from contextlib import asynccontextmanager
+ from pathlib import Path
+ 
+@@ -8,7 +8,7 @@ load_dotenv()
+ 
+ from daytona import Daytona
+ from daytona.v0 import CreateSandboxFromImageParams, Image, Resources
+-from fastapi import FastAPI
++from fastapi import FastAPI, Header, HTTPException, Request
+ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+ from fastapi.staticfiles import StaticFiles
+ from langchain.agents import create_agent
+@@ -147,8 +147,9 @@ def run_cadquery(code: str, config: RunnableConfig, color: str = DEFAULT_COLOR,
+     return json.dumps(execute_cadquery(sid, code, color, finish, emitters[sid]))
+ 
+ 
+-def make_agent(checkpointer=None, system=SYSTEM):
+-    return create_agent(model, [run_cadquery], system_prompt=system, checkpointer=checkpointer)
++def make_agent(checkpointer=None, system=SYSTEM, middleware=()):
++    return create_agent(model, [run_cadquery], system_prompt=system, checkpointer=checkpointer,
++                        middleware=list(middleware))
+ 
+ 
+ agent = make_agent(MemorySaver())  # history lives in server memory only, never on disk
+@@ -268,14 +269,34 @@ def voice_token(session_id: str):
+     try:
+         from livekit import api
+         sid = clean(session_id)
++        # A new room for every call: LiveKit only dispatches the agent when a room is first created.
++        room = f"cad-{sid}-{uuid.uuid4().hex[:6]}"
+         jwt = (api.AccessToken(os.environ["LIVEKIT_API_KEY"], os.environ["LIVEKIT_API_SECRET"])
+                .with_identity(f"user-{sid}")
+-               .with_grants(api.VideoGrants(room_join=True, room=f"cad-{sid}"))
++               .with_grants(api.VideoGrants(room_join=True, room=room))
+                .with_room_config(api.RoomConfiguration(agents=[api.RoomAgentDispatch(agent_name="cad-agent")]))
+                .to_jwt())
+         return {"url": os.environ["LIVEKIT_URL"], "token": jwt}
+     except Exception as e:
+-        return JSONResponse({"detail": f"Voice is not configured: {type(e).__name__}"}, status_code=503)
++        return JSONResponse({"detail": f"Voice is not configured: {type(e).__name__}: {e}"}, status_code=503)
++
++
++@app.put("/api/internal/upload/{sid}/{name}")
++async def upload(sid: str, name: str, request: Request, x_upload_token: str = Header("")):
++    """The voice worker runs on another machine; it sends the files it built here."""
++    expected = os.getenv("UPLOAD_TOKEN", "")
++    if not expected or not hmac.compare_digest(x_upload_token.encode(), expected.encode()):
++        raise HTTPException(status_code=401, detail="Bad upload token")
++    if sid != clean(sid) or not re.fullmatch(r"[0-9a-f]{8}\.(glb|step)", name):
++        raise HTTPException(status_code=400, detail="Bad file name")
++    body = await request.body()
++    if len(body) > 25_000_000:
++        raise HTTPException(status_code=413, detail="File too large")
++    folder = MODELS / sid
++    folder.mkdir(exist_ok=True)
++    (folder / name).write_bytes(body)
++    last_active[sid] = time.time()  # so the janitor cleans it up later
++    return {"ok": True}
+ 
+ 
+ @app.get("/")
+diff --git a/requirements-cloud.txt b/requirements-cloud.txt
+new file mode 100644
+index 0000000..2b4609a
+--- /dev/null
++++ b/requirements-cloud.txt
+@@ -0,0 +1,11 @@
++# Cloud deploy (Linux): website and voice worker. No Windows-only packages.
++fastapi
++uvicorn[standard]
++python-dotenv
++daytona[v0-sdk]
++langchain
++langchain-deepseek
++langchain-openai
++langgraph
++livekit-api
++livekit-agents[deepgram,groq,silero,langchain]
+diff --git a/static/index.html b/static/index.html
+index 003c7bc..0d9d6af 100644
+--- a/static/index.html
++++ b/static/index.html
+@@ -83,9 +83,24 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
+ .meta{align-self:flex-start;margin:-8px 0 0 4px;font-size:12px;color:var(--muted);font-family:"JetBrains Mono",ui-monospace,monospace}
+ #call{width:34px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);display:grid;place-items:center;flex:none}
+ #call:hover{border-color:var(--accent);color:var(--accent)}
+-#call.live{background:var(--warn);border-color:var(--warn);color:#fff;animation:pulse 1.6s ease-in-out infinite}
+-@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(180,35,24,.18)}}
++#call.live{background:var(--accent);border-color:var(--accent);color:#fff}
+ #call svg{width:18px;height:18px}
++#voice{--tone:#98a2b3;margin:0 0 10px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,var(--soft),var(--panel) 70%);padding:12px}
++#voice[data-state=listening]{--tone:var(--ok)}
++#voice[data-state=thinking]{--tone:#b76e00}
++#voice[data-state=speaking]{--tone:var(--accent)}
++.vrow{display:flex;align-items:center;gap:12px}
++.bars{display:flex;align-items:center;justify-content:center;gap:3px;width:46px;height:34px;flex:none}
++.bars i{width:4px;height:30px;border-radius:2px;background:var(--tone);transform:scaleY(.15);transition:transform .09s linear,background .2s}
++.vtext{flex:1;min-width:0}
++#vstate{display:block;font-weight:600}
++#vhint{display:block;font-size:12.5px;color:var(--muted)}
++.vbtn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:500;flex:none}
++.vbtn.on{background:var(--text);color:#fff;border-color:var(--text)}
++.vbtn.end{background:var(--warn);border-color:var(--warn);color:#fff}
++#vcap{margin:10px 0 0;font-size:13.5px;line-height:1.45;max-height:4.4em;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
++#vcap:empty{display:none}
++#vsound{margin-top:10px;width:100%}
+ [hidden]{display:none!important}
+ @media(max-width:860px){main{grid-template-columns:1fr;grid-template-rows:48% 52%}#divider{display:none}.view{order:-1}.tools{flex-wrap:wrap;max-width:calc(100% - 28px);justify-content:flex-end}}
+ @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@@ -114,6 +129,16 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
+     </div>
+     <div class="composer">
+       <div id="status" aria-live="polite"><span class="spin"></span><span id="stxt"></span></div>
++      <div id="voice" data-state="connecting" hidden>
++        <div class="vrow">
++          <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
++          <div class="vtext" aria-live="polite"><span id="vstate">Connecting</span><span id="vhint"></span></div>
++          <button class="vbtn" id="vmute" type="button" aria-pressed="false">Mute</button>
++          <button class="vbtn end" id="vend" type="button">End</button>
++        </div>
++        <p id="vcap"></p>
++        <button class="vbtn" id="vsound" type="button" hidden>Tap to hear the agent</button>
++      </div>
+       <div class="box">
+         <textarea id="input" rows="1" placeholder="Describe what to design or change..." aria-label="Message"></textarea>
+         <button id="call" type="button" title="Start voice call" aria-label="Start voice call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+@@ -273,7 +298,16 @@ async function ask(message) {
+   } catch (e) { add("err", "Connection problem: " + e.message); }
+   busy = false; sendBtn.disabled = false; setStatus(""); input.focus();
+ }
+-function submit() { const t = input.value.trim(); if (!t || busy) return; input.value = ""; grow(); ask(t); }
++function submit() {
++  const t = input.value.trim(); if (!t) return;
++  if (room) { // during a call, typing joins the SAME conversation as your voice
++    input.value = ""; grow();
++    room.localParticipant.sendText(t, { topic: "lk.chat" }).catch(e => add("err", "Voice: " + e.message));
++    return;
++  }
++  if (busy) return;
++  input.value = ""; grow(); ask(t);
++}
+ function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; }
+ sendBtn.onclick = submit;
+ input.addEventListener("input", grow);
+@@ -300,22 +334,105 @@ $("shot").onclick = async () => {
+ };
+ 
+ /* ---- voice call (LiveKit) ---- */
+-function endCall() { room = null; $("call").classList.remove("live"); $("call").title = "Start voice call"; document.querySelectorAll("audio.lk").forEach(a => a.remove()); setStatus(""); }
+-$("call").onclick = async () => {
+-  if (room) { room.disconnect(); return; }
++const STATES = {
++  connecting: ["Connecting", "Setting up the call"],
++  listening: ["Listening", "Just speak"],
++  thinking: ["Thinking", "Working on your design"],
++  speaking: ["Speaking", "You can interrupt at any time"],
++  muted: ["Muted", "The agent cannot hear you"]
++};
++const bars = [...document.querySelectorAll(".bars i")];
++let connecting = null, agentState = "connecting", muted = false, noAgentTimer = 0, frame = 0;
++
++function renderVoice() {
++  const key = muted && agentState === "listening" ? "muted" : agentState;
++  $("voice").dataset.state = key;
++  $("vstate").textContent = STATES[key][0];
++  $("vhint").textContent = STATES[key][1];
++}
++
++function meter() { // bars follow whoever is talking
++  const r = room || connecting; if (!r) return;
++  let level = agentState === "speaking" ? 0 : (r.localParticipant.audioLevel || 0);
++  if (agentState === "speaking") r.remoteParticipants.forEach(p => level = Math.max(level, p.audioLevel || 0));
++  const t = performance.now() / 160;
++  const idle = agentState === "thinking" || agentState === "connecting";
++  bars.forEach((bar, i) => {
++    const wave = (Math.sin(t + i * 0.9) + 1) / 2;
++    const height = idle ? 0.15 + 0.45 * wave : 0.15 + Math.min(1, level * 2.5) * (0.55 + 0.45 * wave);
++    bar.style.transform = `scaleY(${Math.min(1, height)})`;
++  });
++  frame = requestAnimationFrame(meter);
++}
++
++function endCall() {
++  const r = room || connecting;
++  room = connecting = null;
++  clearTimeout(noAgentTimer); cancelAnimationFrame(frame);
++  if (r) r.disconnect();
++  $("voice").hidden = true; $("vsound").hidden = true; $("vcap").textContent = "";
++  $("call").classList.remove("live"); $("call").title = "Start voice call"; $("call").setAttribute("aria-label", "Start voice call");
++  document.querySelectorAll("audio.lk").forEach(a => a.remove());
++  setStatus("");
++}
++
++async function startCall() {
++  if (room || connecting) return;
++  const L = window.LivekitClient;
++  if (!L) { add("err", "Voice: the LiveKit library did not load. Check ad blockers and your connection."); return; }
++  const rm = new L.Room();
++  connecting = rm; agentState = "connecting"; muted = false;
++  $("vmute").textContent = "Mute"; $("vmute").classList.remove("on"); $("vmute").setAttribute("aria-pressed", "false");
++  $("voice").hidden = false; $("call").classList.add("live"); $("call").title = "End voice call"; $("call").setAttribute("aria-label", "End voice call");
++  renderVoice(); meter();
++  const current = () => connecting === rm || room === rm;
+   try {
+-    setStatus("Connecting voice call...");
+-    const r = await (await fetch("/api/voice-token?session_id=" + sid)).json();
++    const res = await fetch("/api/voice-token?session_id=" + sid);
++    const r = await res.json();
+     if (!r.token) throw new Error(r.detail || "Voice is not configured");
+-    const L = LivekitClient, rm = new L.Room();
++    if (!current()) return; // the user pressed End while we were connecting
+     rm.on(L.RoomEvent.TrackSubscribed, t => { if (t.kind === "audio") { const a = t.attach(); a.className = "lk"; document.body.appendChild(a); } });
+     rm.on(L.RoomEvent.DataReceived, (buf, p, k, topic) => { if (topic === "cad") onEvent(JSON.parse(new TextDecoder().decode(buf))); });
+-    rm.on(L.RoomEvent.Disconnected, endCall);
++    rm.on(L.RoomEvent.ParticipantAttributesChanged, changed => {
++      const s = changed["lk.agent.state"]; if (!s) return;
++      clearTimeout(noAgentTimer);
++      agentState = STATES[s] ? s : s === "initializing" ? "connecting" : "listening";
++      renderVoice();
++    });
++    rm.on(L.RoomEvent.AudioPlaybackStatusChanged, () => $("vsound").hidden = rm.canPlaybackAudio);
++    rm.on(L.RoomEvent.Disconnected, () => { if (current()) { endCall(); add("err", "The voice call ended."); } });
++    rm.registerTextStreamHandler("lk.transcription", async reader => { // live captions
++      let text = "";
++      for await (const chunk of reader) { text += chunk; if (current()) $("vcap").textContent = text; }
++    });
+     await rm.connect(r.url, r.token);
++    if (!current()) { rm.disconnect(); return; }
+     await rm.localParticipant.setMicrophoneEnabled(true);
+-    room = rm; $("call").classList.add("live"); $("call").title = "End voice call"; setStatus("Voice call live. Just speak.");
+-  } catch (e) { add("err", "Voice: " + e.message); endCall(); }
++    if (!current()) { rm.disconnect(); return; }
++    room = rm; connecting = null;
++    noAgentTimer = setTimeout(() => {
++      add("err", "No voice agent answered. Check that the worker is running, uses the same LiveKit project, and is named cad-agent.");
++      endCall();
++    }, 25000);
++  } catch (e) {
++    if (!current()) return;
++    endCall(); add("err", "Voice: " + e.message);
++  }
++}
++
++$("call").onclick = () => (room || connecting) ? endCall() : startCall();
++$("vend").onclick = endCall;
++$("vsound").onclick = () => (room || connecting)?.startAudio().then(() => $("vsound").hidden = true);
++$("vmute").onclick = async () => {
++  if (!room) return;
++  muted = !muted;
++  await room.localParticipant.setMicrophoneEnabled(!muted);
++  $("vmute").textContent = muted ? "Unmute" : "Mute";
++  $("vmute").classList.toggle("on", muted);
++  $("vmute").setAttribute("aria-pressed", String(muted));
++  renderVoice();
+ };
++$("reset").addEventListener("click", endCall);
+ 
+ /* ---- draggable divider ---- */
+ const dv = $("divider");
+diff --git a/voice_agent.py b/voice_agent.py
+index 83a9d64..0d294f5 100644
+--- a/voice_agent.py
++++ b/voice_agent.py
+@@ -1,62 +1,149 @@
+ """LiveKit voice worker: talk to the CAD agent like a phone call.
+-Run in a second terminal (next to uvicorn):   python voice_agent.py dev
+-STT: Deepgram (default) or Groq Whisper (STT_PROVIDER=groq).  TTS: Deepgram Aura."""
+-import asyncio, json, os
++Local:  python voice_agent.py dev      (next to uvicorn)
++Cloud:  python voice_agent.py start    (see Dockerfile)
++STT: Deepgram (default) or Groq Whisper (STT_PROVIDER=groq).  TTS: Deepgram Aura.
++
++When this worker runs on a different machine from the website (any cloud deploy), set
++WEB_URL and UPLOAD_TOKEN so the 3D files it builds are copied to the website."""
++import asyncio
++import json
++import logging
++import os
++import urllib.request
+ 
+ from dotenv import load_dotenv
+ load_dotenv()
+ 
+-from livekit.agents import AgentServer, AgentSession, JobContext, cli
++from langchain.agents.middleware import wrap_model_call
++from langchain_core.messages import AIMessage, ToolMessage
++from langgraph.checkpoint.memory import MemorySaver
++from livekit.agents import Agent, AgentServer, AgentSession, JobContext, JobProcess, cli
+ from livekit.plugins import deepgram, groq, langchain, silero
+ 
+ import main  # reuses the same CAD tool, prompts and sandbox code as the web chat
+ 
++logger = logging.getLogger("cad-voice")
++
++WEB_URL = os.getenv("WEB_URL", "").rstrip("/")
++UPLOAD_TOKEN = os.getenv("UPLOAD_TOKEN", "")
++MAX_PACKET = 14_000  # LiveKit reliable data packets top out at 15 KiB
++GREETING = "Hi, I'm your CAD agent. What would you like to design?"
++
+ VOICE_RULES = """
+ 
+ You are speaking out loud on a voice call. Keep replies short and natural (one to three sentences).
+ Never use markdown, bullet points, code or symbols. Say dimensions in words ("fifty millimetres").
+ Before a long build, say briefly what you are about to make. After it, say what you built and ask what to change."""
+ 
++
++def prewarm(proc: JobProcess):
++    proc.userdata["vad"] = silero.VAD.load()
++
++
+ server = AgentServer()
++server.setup_fnc = prewarm
++
++
++@wrap_model_call
++async def repair_interrupted_tools(request, handler):
++    """If the user talks over a build, a tool call can be left without a result, and the model API
++    then rejects every later turn. Fill in the missing result before calling the model."""
++    answered = {m.tool_call_id for m in request.messages if isinstance(m, ToolMessage)}
++    fixed = []
++    for message in request.messages:
++        fixed.append(message)
++        if isinstance(message, AIMessage):
++            for call in message.tool_calls:
++                if call["id"] not in answered:
++                    fixed.append(ToolMessage("Interrupted by the user before it finished.",
++                                             tool_call_id=call["id"]))
++    return await handler(request.override(messages=fixed))
++
++
++def upload_model(data: dict):
++    """Copy the GLB and STEP from this worker's disk to the website that serves them."""
++    if not WEB_URL:
++        return  # local run: the website reads the same models/ folder
++    for key in ("glb", "step"):
++        _, _, sid, name = data[key].split("/")  # /models/<sid>/<file>
++        request = urllib.request.Request(
++            f"{WEB_URL}/api/internal/upload/{sid}/{name}",
++            data=(main.MODELS / sid / name).read_bytes(),
++            headers={"X-Upload-Token": UPLOAD_TOKEN, "Content-Type": "application/octet-stream"},
++            method="PUT",
++        )
++        with urllib.request.urlopen(request, timeout=60):
++            pass
+ 
+ 
+ @server.rtc_session(agent_name="cad-agent")  # explicit name: only our rooms reach this worker
+ async def entrypoint(ctx: JobContext):
+     await ctx.connect()
+-    sid = main.clean(ctx.room.name.removeprefix("cad-"))
++    # room name is cad-<sid>-<random>, unique per call
++    sid = main.clean(ctx.room.name.removeprefix("cad-").rsplit("-", 1)[0])
+     loop = asyncio.get_running_loop()
+ 
+-    def emit(kind, data):  # tools run in worker threads, so hop back to the event loop
++    def publish(kind, data):  # safe to call from any thread
+         payload = json.dumps({"type": kind, "data": data}).encode()
++        if kind == "model" and len(payload) > MAX_PACKET:
++            data = {**data, "code": "# The code is too long to send over the voice call."}
++            payload = json.dumps({"type": kind, "data": data}).encode()
+         asyncio.run_coroutine_threadsafe(
+             ctx.room.local_participant.publish_data(payload, reliable=True, topic="cad"), loop)
+ 
+-    main.emitters[sid] = emit
+-
+-    stt = (groq.STT(model="whisper-large-v3-turbo", language="en")
+-           if os.getenv("STT_PROVIDER") == "groq" else deepgram.STT(model="nova-3", language="en"))
+-    graph = main.make_agent(system=main.SYSTEM + VOICE_RULES)  # no checkpointer: LiveKit sends the history
+-    session = AgentSession(
+-        vad=silero.VAD.load(), stt=stt, tts=deepgram.TTS(model="aura-2-thalia-en"),
+-        llm=langchain.LLMAdapter(graph, config={"configurable": {"thread_id": f"{sid}-v"}, "recursion_limit": 30}),
+-    )
++    def emit(kind, data):  # tools run in worker threads
++        if kind == "model":
++            try:
++                upload_model(data)  # the files must exist on the website before the page asks for them
++            except Exception as e:
++                logger.exception("model upload failed")
++                publish("error", f"Built the part, but could not send it to the website: {e}")
++                raise
++        publish(kind, data)
+ 
+-    @session.on("conversation_item_added")
+-    def _on_item(ev):
+-        text = getattr(ev.item, "text_content", None)
+-        if text:
+-            emit("voice_text", {"role": ev.item.role, "text": text})
+-
+-    async def cleanup():  # free the sandbox when the call ends
+-        sb = main.sandboxes.pop(sid, None)
+-        if sb:
+-            await asyncio.to_thread(main.daytona.v0.delete, sb)
++    main.emitters[sid] = emit
+ 
+-    ctx.add_shutdown_callback(cleanup)
+-    from livekit.agents import Agent
+-    await session.start(room=ctx.room, agent=Agent(instructions=main.SYSTEM + VOICE_RULES))
+-    await session.generate_reply(instructions="Greet the user in one short sentence and ask what they want to design.")
++    try:
++        stt = (groq.STT(model="whisper-large-v3-turbo", language="en")
++               if os.getenv("STT_PROVIDER") == "groq"
++               else deepgram.STT(model="nova-3", language="en"))
++        # The checkpointer keeps tool calls (and so the CadQuery code) between turns.
++        # LiveKit's own history only holds the spoken words.
++        graph = main.make_agent(checkpointer=MemorySaver(), system=main.SYSTEM + VOICE_RULES,
++                                middleware=[repair_interrupted_tools])
++        session = AgentSession(
++            vad=ctx.proc.userdata["vad"],
++            stt=stt,
++            tts=deepgram.TTS(model="aura-2-thalia-en"),
++            llm=langchain.LLMAdapter(
++                graph, config={"configurable": {"thread_id": f"{sid}-v"}, "recursion_limit": 30}),
++        )
++
++        @session.on("conversation_item_added")
++        def _on_item(ev):
++            text = getattr(ev.item, "text_content", None)
++            if text:
++                publish("voice_text", {"role": ev.item.role, "text": text})
++
++        @session.on("error")
++        def _on_error(ev):
++            err = getattr(ev, "error", ev)
++            publish("error", f"Voice service error: {type(err).__name__}: {err}"[:400])
++
++        async def cleanup():  # free the sandbox when the call ends
++            sb = main.sandboxes.pop(sid, None)
++            if sb:
++                await asyncio.to_thread(main.daytona.v0.delete, sb)
++
++        ctx.add_shutdown_callback(cleanup)
++        # instructions stay empty: the system prompt already lives inside the LangGraph agent
++        await session.start(room=ctx.room, agent=Agent(instructions=""))
++        session.say(GREETING)
++    except Exception as e:
++        logger.exception("voice session failed to start")
++        publish("error", f"The voice agent failed to start: {type(e).__name__}: {e}"[:400])
++        raise
+ 
+ 
+ if __name__ == "__main__":
+-    cli.run_app(server)
+\ No newline at end of file
++    cli.run_app(server)

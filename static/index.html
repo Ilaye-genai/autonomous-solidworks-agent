@@ -83,9 +83,24 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 .meta{align-self:flex-start;margin:-8px 0 0 4px;font-size:12px;color:var(--muted);font-family:"JetBrains Mono",ui-monospace,monospace}
 #call{width:34px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);display:grid;place-items:center;flex:none}
 #call:hover{border-color:var(--accent);color:var(--accent)}
-#call.live{background:var(--warn);border-color:var(--warn);color:#fff;animation:pulse 1.6s ease-in-out infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(180,35,24,.18)}}
+#call.live{background:var(--accent);border-color:var(--accent);color:#fff}
 #call svg{width:18px;height:18px}
+#voice{--tone:#98a2b3;margin:0 0 10px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,var(--soft),var(--panel) 70%);padding:12px}
+#voice[data-state=listening]{--tone:var(--ok)}
+#voice[data-state=thinking]{--tone:#b76e00}
+#voice[data-state=speaking]{--tone:var(--accent)}
+.vrow{display:flex;align-items:center;gap:12px}
+.bars{display:flex;align-items:center;justify-content:center;gap:3px;width:46px;height:34px;flex:none}
+.bars i{width:4px;height:30px;border-radius:2px;background:var(--tone);transform:scaleY(.15);transition:transform .09s linear,background .2s}
+.vtext{flex:1;min-width:0}
+#vstate{display:block;font-weight:600}
+#vhint{display:block;font-size:12.5px;color:var(--muted)}
+.vbtn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:500;flex:none}
+.vbtn.on{background:var(--text);color:#fff;border-color:var(--text)}
+.vbtn.end{background:var(--warn);border-color:var(--warn);color:#fff}
+#vcap{margin:10px 0 0;font-size:13.5px;line-height:1.45;max-height:4.4em;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+#vcap:empty{display:none}
+#vsound{margin-top:10px;width:100%}
 [hidden]{display:none!important}
 @media(max-width:860px){main{grid-template-columns:1fr;grid-template-rows:48% 52%}#divider{display:none}.view{order:-1}.tools{flex-wrap:wrap;max-width:calc(100% - 28px);justify-content:flex-end}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
@@ -114,6 +129,16 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
     </div>
     <div class="composer">
       <div id="status" aria-live="polite"><span class="spin"></span><span id="stxt"></span></div>
+      <div id="voice" data-state="connecting" hidden>
+        <div class="vrow">
+          <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="vtext" aria-live="polite"><span id="vstate">Connecting</span><span id="vhint"></span></div>
+          <button class="vbtn" id="vmute" type="button" aria-pressed="false">Mute</button>
+          <button class="vbtn end" id="vend" type="button">End</button>
+        </div>
+        <p id="vcap"></p>
+        <button class="vbtn" id="vsound" type="button" hidden>Tap to hear the agent</button>
+      </div>
       <div class="box">
         <textarea id="input" rows="1" placeholder="Describe what to design or change..." aria-label="Message"></textarea>
         <button id="call" type="button" title="Start voice call" aria-label="Start voice call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
@@ -273,7 +298,16 @@ async function ask(message) {
   } catch (e) { add("err", "Connection problem: " + e.message); }
   busy = false; sendBtn.disabled = false; setStatus(""); input.focus();
 }
-function submit() { const t = input.value.trim(); if (!t || busy) return; input.value = ""; grow(); ask(t); }
+function submit() {
+  const t = input.value.trim(); if (!t) return;
+  if (room) { // during a call, typing joins the SAME conversation as your voice
+    input.value = ""; grow();
+    room.localParticipant.sendText(t, { topic: "lk.chat" }).catch(e => add("err", "Voice: " + e.message));
+    return;
+  }
+  if (busy) return;
+  input.value = ""; grow(); ask(t);
+}
 function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; }
 sendBtn.onclick = submit;
 input.addEventListener("input", grow);
@@ -300,22 +334,105 @@ $("shot").onclick = async () => {
 };
 
 /* ---- voice call (LiveKit) ---- */
-function endCall() { room = null; $("call").classList.remove("live"); $("call").title = "Start voice call"; document.querySelectorAll("audio.lk").forEach(a => a.remove()); setStatus(""); }
-$("call").onclick = async () => {
-  if (room) { room.disconnect(); return; }
+const STATES = {
+  connecting: ["Connecting", "Setting up the call"],
+  listening: ["Listening", "Just speak"],
+  thinking: ["Thinking", "Working on your design"],
+  speaking: ["Speaking", "You can interrupt at any time"],
+  muted: ["Muted", "The agent cannot hear you"]
+};
+const bars = [...document.querySelectorAll(".bars i")];
+let connecting = null, agentState = "connecting", muted = false, noAgentTimer = 0, frame = 0;
+
+function renderVoice() {
+  const key = muted && agentState === "listening" ? "muted" : agentState;
+  $("voice").dataset.state = key;
+  $("vstate").textContent = STATES[key][0];
+  $("vhint").textContent = STATES[key][1];
+}
+
+function meter() { // bars follow whoever is talking
+  const r = room || connecting; if (!r) return;
+  let level = agentState === "speaking" ? 0 : (r.localParticipant.audioLevel || 0);
+  if (agentState === "speaking") r.remoteParticipants.forEach(p => level = Math.max(level, p.audioLevel || 0));
+  const t = performance.now() / 160;
+  const idle = agentState === "thinking" || agentState === "connecting";
+  bars.forEach((bar, i) => {
+    const wave = (Math.sin(t + i * 0.9) + 1) / 2;
+    const height = idle ? 0.15 + 0.45 * wave : 0.15 + Math.min(1, level * 2.5) * (0.55 + 0.45 * wave);
+    bar.style.transform = `scaleY(${Math.min(1, height)})`;
+  });
+  frame = requestAnimationFrame(meter);
+}
+
+function endCall() {
+  const r = room || connecting;
+  room = connecting = null;
+  clearTimeout(noAgentTimer); cancelAnimationFrame(frame);
+  if (r) r.disconnect();
+  $("voice").hidden = true; $("vsound").hidden = true; $("vcap").textContent = "";
+  $("call").classList.remove("live"); $("call").title = "Start voice call"; $("call").setAttribute("aria-label", "Start voice call");
+  document.querySelectorAll("audio.lk").forEach(a => a.remove());
+  setStatus("");
+}
+
+async function startCall() {
+  if (room || connecting) return;
+  const L = window.LivekitClient;
+  if (!L) { add("err", "Voice: the LiveKit library did not load. Check ad blockers and your connection."); return; }
+  const rm = new L.Room();
+  connecting = rm; agentState = "connecting"; muted = false;
+  $("vmute").textContent = "Mute"; $("vmute").classList.remove("on"); $("vmute").setAttribute("aria-pressed", "false");
+  $("voice").hidden = false; $("call").classList.add("live"); $("call").title = "End voice call"; $("call").setAttribute("aria-label", "End voice call");
+  renderVoice(); meter();
+  const current = () => connecting === rm || room === rm;
   try {
-    setStatus("Connecting voice call...");
-    const r = await (await fetch("/api/voice-token?session_id=" + sid)).json();
+    const res = await fetch("/api/voice-token?session_id=" + sid);
+    const r = await res.json();
     if (!r.token) throw new Error(r.detail || "Voice is not configured");
-    const L = LivekitClient, rm = new L.Room();
+    if (!current()) return; // the user pressed End while we were connecting
     rm.on(L.RoomEvent.TrackSubscribed, t => { if (t.kind === "audio") { const a = t.attach(); a.className = "lk"; document.body.appendChild(a); } });
     rm.on(L.RoomEvent.DataReceived, (buf, p, k, topic) => { if (topic === "cad") onEvent(JSON.parse(new TextDecoder().decode(buf))); });
-    rm.on(L.RoomEvent.Disconnected, endCall);
+    rm.on(L.RoomEvent.ParticipantAttributesChanged, changed => {
+      const s = changed["lk.agent.state"]; if (!s) return;
+      clearTimeout(noAgentTimer);
+      agentState = STATES[s] ? s : s === "initializing" ? "connecting" : "listening";
+      renderVoice();
+    });
+    rm.on(L.RoomEvent.AudioPlaybackStatusChanged, () => $("vsound").hidden = rm.canPlaybackAudio);
+    rm.on(L.RoomEvent.Disconnected, () => { if (current()) { endCall(); add("err", "The voice call ended."); } });
+    rm.registerTextStreamHandler("lk.transcription", async reader => { // live captions
+      let text = "";
+      for await (const chunk of reader) { text += chunk; if (current()) $("vcap").textContent = text; }
+    });
     await rm.connect(r.url, r.token);
+    if (!current()) { rm.disconnect(); return; }
     await rm.localParticipant.setMicrophoneEnabled(true);
-    room = rm; $("call").classList.add("live"); $("call").title = "End voice call"; setStatus("Voice call live. Just speak.");
-  } catch (e) { add("err", "Voice: " + e.message); endCall(); }
+    if (!current()) { rm.disconnect(); return; }
+    room = rm; connecting = null;
+    noAgentTimer = setTimeout(() => {
+      add("err", "No voice agent answered. Check that the worker is running, uses the same LiveKit project, and is named cad-agent.");
+      endCall();
+    }, 25000);
+  } catch (e) {
+    if (!current()) return;
+    endCall(); add("err", "Voice: " + e.message);
+  }
+}
+
+$("call").onclick = () => (room || connecting) ? endCall() : startCall();
+$("vend").onclick = endCall;
+$("vsound").onclick = () => (room || connecting)?.startAudio().then(() => $("vsound").hidden = true);
+$("vmute").onclick = async () => {
+  if (!room) return;
+  muted = !muted;
+  await room.localParticipant.setMicrophoneEnabled(!muted);
+  $("vmute").textContent = muted ? "Unmute" : "Mute";
+  $("vmute").classList.toggle("on", muted);
+  $("vmute").setAttribute("aria-pressed", String(muted));
+  renderVoice();
 };
+$("reset").addEventListener("click", endCall);
 
 /* ---- draggable divider ---- */
 const dv = $("divider");
