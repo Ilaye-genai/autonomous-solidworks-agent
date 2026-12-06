@@ -1,14 +1,11 @@
+# Cloud deploy (Linux): website and voice worker. No Windows-only packages.
 fastapi
-uvicorn
-python-multipart
+uvicorn[standard]
 python-dotenv
-requests
-pillow
-pywin32
+daytona[v0-sdk]
+langchain
+langchain-deepseek
 langchain-openai
-langchain-core
 langgraph
-deepagents
-# optional, only for ScaleDown summarization:
-langchain-scaledown
-pytest
+livekit-api
+livekit-agents[deepgram,groq,silero,langchain]
