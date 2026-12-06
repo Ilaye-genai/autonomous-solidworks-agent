@@ -32,7 +32,7 @@ dist/
 .coverage
 htmlcov/
 .tox/
-
+models/
 # Type checkers & linters
 .mypy_cache/
 .ruff_cache/
