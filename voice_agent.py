@@ -14,13 +14,14 @@ import urllib.request
 from dotenv import load_dotenv
 load_dotenv()
 
-from langchain.agents.middleware import wrap_model_call
-from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.memory import MemorySaver
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, JobProcess, cli
 from livekit.plugins import deepgram, groq, langchain, silero
 
-import main  # reuses the same CAD tool, prompts and sandbox code as the web chat
+from cad import agui, config, state  # the same CAD tool, prompts and sandbox code as the web chat
+from cad.agent import make_agent
+from cad.prompts import SYSTEM
+from cad.sandbox import delete_sandbox
 
 logger = logging.getLogger("cad-voice")
 
@@ -33,7 +34,9 @@ VOICE_RULES = """
 
 You are speaking out loud on a voice call. Keep replies short and natural (one to three sentences).
 Never use markdown, bullet points, code or symbols. Say dimensions in words ("fifty millimetres").
-Before a long build, say briefly what you are about to make. After it, say what you built and ask what to change."""
+Before a long build, say briefly what you are about to make. After it, say what you built and ask what to change.
+When you call show_choices, the buttons appear on the user's screen. Say one short sentence such as
+"Pick one on screen, or just tell me." and wait."""
 
 
 def prewarm(proc: JobProcess):
@@ -44,22 +47,6 @@ server = AgentServer()
 server.setup_fnc = prewarm
 
 
-@wrap_model_call
-async def repair_interrupted_tools(request, handler):
-    """If the user talks over a build, a tool call can be left without a result, and the model API
-    then rejects every later turn. Fill in the missing result before calling the model."""
-    answered = {m.tool_call_id for m in request.messages if isinstance(m, ToolMessage)}
-    fixed = []
-    for message in request.messages:
-        fixed.append(message)
-        if isinstance(message, AIMessage):
-            for call in message.tool_calls:
-                if call["id"] not in answered:
-                    fixed.append(ToolMessage("Interrupted by the user before it finished.",
-                                             tool_call_id=call["id"]))
-    return await handler(request.override(messages=fixed))
-
-
 def upload_model(data: dict):
     """Copy the GLB and STEP from this worker's disk to the website that serves them."""
     if not WEB_URL:
@@ -68,7 +55,7 @@ def upload_model(data: dict):
         _, _, sid, name = data[key].split("/")  # /models/<sid>/<file>
         request = urllib.request.Request(
             f"{WEB_URL}/api/internal/upload/{sid}/{name}",
-            data=(main.MODELS / sid / name).read_bytes(),
+            data=(config.MODELS / sid / name).read_bytes(),
             headers={"X-Upload-Token": UPLOAD_TOKEN, "Content-Type": "application/octet-stream"},
             method="PUT",
         )
@@ -80,16 +67,18 @@ def upload_model(data: dict):
 async def entrypoint(ctx: JobContext):
     await ctx.connect()
     # room name is cad-<sid>-<random>, unique per call
-    sid = main.clean(ctx.room.name.removeprefix("cad-").rsplit("-", 1)[0])
+    sid = state.clean(ctx.room.name.removeprefix("cad-").rsplit("-", 1)[0])
     loop = asyncio.get_running_loop()
 
-    def publish(kind, data):  # safe to call from any thread
-        payload = json.dumps({"type": kind, "data": data}).encode()
-        if kind == "model" and len(payload) > MAX_PACKET:
-            data = {**data, "code": "# The code is too long to send over the voice call."}
-            payload = json.dumps({"type": kind, "data": data}).encode()
+    def send(event: dict):  # safe to call from any thread
         asyncio.run_coroutine_threadsafe(
-            ctx.room.local_participant.publish_data(payload, reliable=True, topic="cad"), loop)
+            ctx.room.local_participant.publish_data(json.dumps(event).encode(), reliable=True, topic="cad"), loop)
+
+    def publish(kind, data):  # the page gets the same AG-UI events as from the chat stream
+        if kind == "model" and len(json.dumps(data)) > MAX_PACKET - 300:
+            data = {**data, "code": "# The code is too long to send over the voice call.", "code_truncated": True, "params": []}
+        for event in agui.translate(kind, data):
+            send(event)
 
     def emit(kind, data):  # tools run in worker threads
         if kind == "model":
@@ -101,7 +90,7 @@ async def entrypoint(ctx: JobContext):
                 raise
         publish(kind, data)
 
-    main.emitters[sid] = emit
+    state.emitters[sid] = emit
 
     try:
         stt = groq.STT(model="whisper-large-v3-turbo", language="en")
@@ -109,8 +98,7 @@ async def entrypoint(ctx: JobContext):
               # else deepgram.STT(model="nova-3", language="en"))
         # The checkpointer keeps tool calls (and so the CadQuery code) between turns.
         # LiveKit's own history only holds the spoken words.
-        graph = main.make_agent(checkpointer=MemorySaver(), system=main.SYSTEM + VOICE_RULES,
-                                middleware=[repair_interrupted_tools])
+        graph = make_agent(checkpointer=MemorySaver(), system=SYSTEM + VOICE_RULES)
         session = AgentSession(
             vad=ctx.proc.userdata["vad"],
             stt=stt,
@@ -131,9 +119,9 @@ async def entrypoint(ctx: JobContext):
             publish("error", f"Voice service error: {type(err).__name__}: {err}"[:400])
 
         async def cleanup():  # free the sandbox when the call ends
-            sb = main.sandboxes.pop(sid, None)
+            sb = state.sandboxes.pop(sid, None)
             if sb:
-                await asyncio.to_thread(main.daytona.v0.delete, sb)
+                await asyncio.to_thread(delete_sandbox, sb)
 
         ctx.add_shutdown_callback(cleanup)
         # instructions stay empty: the system prompt already lives inside the LangGraph agent

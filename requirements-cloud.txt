@@ -1,0 +1,6 @@
+python-dotenv
+daytona[v0-sdk]
+langchain
+langchain-openai
+langgraph
+livekit-agents[deepgram,groq,silero,langchain]

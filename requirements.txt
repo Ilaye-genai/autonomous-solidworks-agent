@@ -3,7 +3,6 @@ uvicorn[standard]
 python-dotenv
 daytona[v0-sdk]
 langchain
-langchain-deepseek
 langchain-openai
 langgraph
 livekit-api

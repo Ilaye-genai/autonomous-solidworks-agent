@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff">
+<script>try{var t=localStorage.cadTheme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme="light"}</script>
 <title>CAD Agent</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -10,7 +13,13 @@
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.25.0/dist/livekit-client.umd.js"></script>
 <style>
 :root{--bg:#f4f5f7;--panel:#fff;--text:#14181f;--muted:#667085;--line:#e4e7ec;--accent:#d94f0a;--accent-h:#bf4308;--soft:#fff1ea;--ok:#12805c;--warn:#b42318;
-  --vp1:#ffffff;--vp2:#d9dee5;--dot:rgba(20,24,31,.09);--glass:rgba(255,255,255,.86);--chat-w:420px}
+  --vp1:#ffffff;--vp2:#d9dee5;--dot:rgba(20,24,31,.09);--glass:rgba(255,255,255,.86);--chat-w:420px;
+  --on-accent:#fff;--me-bg:#14181f;--me-fg:#fff;--code-bg:#e9ecf0;--err-bg:#fef3f2;--err-line:#fecdca;
+  --ok-bg:#ecfdf3;--ok-line:#abefc6;--bad-bg:#fffaeb;--bad-line:#fedf89;--bad-fg:#93370d}
+html[data-theme="dark"]{color-scheme:dark;--bg:#0d1015;--panel:#161b22;--text:#e8ecf1;--muted:#9aa5b4;--line:#2a313c;
+  --accent:#ff7a33;--accent-h:#ff9358;--soft:#2b1a0f;--ok:#3ddc97;--warn:#ff7b6e;--on-accent:#1a0d05;
+  --me-bg:#e8ecf1;--me-fg:#0d1015;--code-bg:#242b35;--err-bg:#3a1713;--err-line:#6b2a22;
+  --ok-bg:#0f2a1e;--ok-line:#1f5c3f;--bad-bg:#2c2110;--bad-line:#5c4318;--bad-fg:#f5c97a}
 .dark{--vp1:#3b4452;--vp2:#161a21;--dot:rgba(255,255,255,.07);--glass:rgba(28,33,41,.86);--gtext:#e6e9ee;--gline:#394150}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -22,18 +31,23 @@ button{font:inherit;cursor:pointer}
 .brand svg{width:22px;height:22px;color:var(--accent)}
 .ghost{background:none;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 12px;font-weight:500}
 .ghost:hover{background:var(--bg)}
+.ghost.icon{padding:6px 8px;margin-right:8px;display:inline-grid;place-items:center}
+#theme svg{width:18px;height:18px}
+#theme .sun{display:none}
+html[data-theme=dark] #theme .sun{display:block}
+html[data-theme=dark] #theme .moon{display:none}
 main{flex:1;min-height:0;display:grid;grid-template-columns:var(--chat-w) 6px 1fr}
 .chat{display:flex;flex-direction:column;min-height:0;background:var(--panel)}
 #divider{cursor:col-resize;background:var(--line);transition:background .15s}
 #divider:hover,#divider.drag{background:var(--accent)}
 #log{flex:1;overflow-y:auto;padding:22px 20px;display:flex;flex-direction:column;gap:14px;scroll-behavior:smooth}
 .msg{max-width:92%;line-height:1.55;overflow-wrap:anywhere}
-.me{align-self:flex-end;background:var(--text);color:#fff;padding:9px 14px;border-radius:14px 14px 3px 14px;white-space:pre-wrap}
+.me{align-self:flex-end;background:var(--me-bg);color:var(--me-fg);padding:9px 14px;border-radius:14px 14px 3px 14px;white-space:pre-wrap}
 .bot{align-self:flex-start;background:var(--bg);border:1px solid var(--line);padding:10px 14px;border-radius:14px 14px 14px 3px}
 .bot p{margin:0 0 8px}.bot p:last-child,.bot ul:last-child{margin-bottom:0}
 .bot ul{margin:0 0 8px;padding-left:20px}
-.bot code{font:500 12.5px "JetBrains Mono",ui-monospace,monospace;background:#e9ecf0;padding:1px 5px;border-radius:4px}
-.err{align-self:flex-start;color:var(--warn);background:#fef3f2;border:1px solid #fecdca;padding:9px 13px;border-radius:10px;font-size:13.5px}
+.bot code{font:500 12.5px "JetBrains Mono",ui-monospace,monospace;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+.err{align-self:flex-start;color:var(--warn);background:var(--err-bg);border:1px solid var(--err-line);padding:9px 13px;border-radius:10px;font-size:13.5px}
 .hello{margin:auto 0;padding:10px 4px}
 .hello h2{margin:0 0 6px;font-size:22px;letter-spacing:-.02em}
 .hello p{margin:0 0 18px;color:var(--muted)}
@@ -48,7 +62,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:var(--chat-w) 6px 1f
 .box{display:flex;align-items:flex-end;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 12px;background:var(--panel)}
 .box:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
 textarea{flex:1;border:0;outline:0;resize:none;font:inherit;max-height:140px;padding:5px 0;background:none;color:var(--text)}
-#send{width:34px;height:34px;border:0;border-radius:8px;background:var(--accent);color:#fff;display:grid;place-items:center;flex:none}
+#send{width:34px;height:34px;border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;flex:none}
 #send:hover{background:var(--accent-h)}#send:disabled{opacity:.45;cursor:wait}
 #send svg{width:18px;height:18px}
 .view{position:relative;min-width:0;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,var(--vp1),var(--vp2))}
@@ -67,7 +81,7 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 .ib svg{width:18px;height:18px}
 .vers{left:14px;top:14px;display:flex;gap:4px;padding:5px}
 .vb{border:0;background:none;color:inherit;border-radius:7px;padding:4px 10px;font-weight:500;font-size:13px}
-.vb:hover{background:rgba(127,127,127,.18)}.vb.on{background:var(--accent);color:#fff}
+.vb:hover{background:rgba(127,127,127,.18)}.vb.on{background:var(--accent);color:var(--on-accent)}
 .info{left:14px;right:14px;bottom:14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px}
 .m{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500}
 .m .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}.m .dot.bad{background:var(--warn)}
@@ -75,7 +89,7 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 .sp{flex:1}
 .btn{border:1px solid var(--gline,var(--line));background:none;color:inherit;border-radius:8px;padding:6px 12px;font-weight:500;font-size:13px;text-decoration:none}
 .btn:hover{background:rgba(127,127,127,.15)}
-.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}.btn.pri:hover{background:var(--accent-h)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.btn.pri:hover{background:var(--accent-h)}
 #drawer{left:14px;right:14px;bottom:76px;max-height:42%;display:flex;flex-direction:column;overflow:hidden}
 #drawer header{display:flex;justify-content:space-between;align-items:center;padding:8px 8px 8px 14px;border-bottom:1px solid var(--gline,var(--line));font-weight:600;font-size:13px}
 #code{margin:0;padding:12px 14px;overflow:auto;font:12.5px/1.55 "JetBrains Mono",ui-monospace,monospace}
@@ -83,7 +97,7 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 .meta{align-self:flex-start;margin:-8px 0 0 4px;font-size:12px;color:var(--muted);font-family:"JetBrains Mono",ui-monospace,monospace}
 #call{width:34px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);display:grid;place-items:center;flex:none}
 #call:hover{border-color:var(--accent);color:var(--accent)}
-#call.live{background:var(--accent);border-color:var(--accent);color:#fff}
+#call.live{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 #call svg{width:18px;height:18px}
 #voice{--tone:#98a2b3;margin:0 0 10px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,var(--soft),var(--panel) 70%);padding:12px}
 #voice[data-state=listening]{--tone:var(--ok)}
@@ -96,13 +110,39 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 #vstate{display:block;font-weight:600}
 #vhint{display:block;font-size:12.5px;color:var(--muted)}
 .vbtn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:500;flex:none}
-.vbtn.on{background:var(--text);color:#fff;border-color:var(--text)}
+.vbtn.on{background:var(--me-bg);color:var(--me-fg);border-color:var(--me-bg)}
 .vbtn.end{background:var(--warn);border-color:var(--warn);color:#fff}
 #vcap{margin:10px 0 0;font-size:13.5px;line-height:1.45;max-height:4.4em;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
 #vcap:empty{display:none}
 #vsound{margin-top:10px;width:100%}
+.crit{align-self:flex-start;font-size:13px;padding:7px 12px;border-radius:10px;border:1px solid var(--line);max-width:92%}
+.crit.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+.crit.bad{color:var(--bad-fg);background:var(--bad-bg);border-color:var(--bad-line)}
+.step{align-self:flex-start;font:12.5px "JetBrains Mono",ui-monospace,monospace;color:var(--muted);padding:2px 4px;overflow-wrap:anywhere}
+.step b{font-weight:600}.step.ok b{color:var(--ok)}.step.bad b{color:var(--warn)}
+.view.busy::after{content:"";position:absolute;left:0;top:0;height:3px;width:40%;background:var(--accent);animation:slide 1.2s ease-in-out infinite;z-index:5}
+@keyframes slide{0%{left:-40%}100%{left:100%}}
+.ui{align-self:flex-start;width:92%;background:var(--bg);border:1px solid var(--line);border-radius:14px 14px 14px 3px;padding:12px}
+.uq{font-weight:600;margin-bottom:10px;line-height:1.4}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:99px;padding:8px 14px;font-weight:500}
+.opt:hover:not(:disabled){border-color:var(--accent);background:var(--soft)}
+.opt.picked{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.opt:disabled:not(.picked){opacity:.5;cursor:default}
+.opt i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.params{left:14px;top:70px;width:250px;max-height:calc(100% - 170px);overflow:auto;padding:0}
+.params summary{cursor:pointer;padding:9px 12px;font-weight:600;font-size:13px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.params summary::-webkit-details-marker{display:none}
+.params summary::after{content:"\25BE";color:var(--muted)}
+.params:not([open]) summary::after{content:"\25B8"}
+.prow{padding:2px 12px 10px}
+.prow label{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;margin-bottom:2px}
+.prow output{font-family:"JetBrains Mono",ui-monospace,monospace;color:var(--muted)}
+.prow input[type=range]{width:100%;accent-color:var(--accent);margin:0}
+.params.off .prow{opacity:.5;pointer-events:none}
 [hidden]{display:none!important}
 @media(max-width:860px){main{grid-template-columns:1fr;grid-template-rows:48% 52%}#divider{display:none}.view{order:-1}.tools{flex-wrap:wrap;max-width:calc(100% - 28px);justify-content:flex-end}}
+@media(max-width:860px){.params{top:122px;width:calc(100% - 28px);max-height:140px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
@@ -110,6 +150,7 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 <div class="top">
   <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9z"/><path d="M12 12.5 3 7.5M12 12.5 21 7.5M12 12.5v9"/></svg>CAD Agent</div>
   <span class="total" id="total"></span>
+  <button class="ghost icon" id="theme" type="button" aria-label="Switch to dark mode" title="Light / dark mode"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
   <button class="ghost" id="reset" type="button">New design</button>
 </div>
 
@@ -157,6 +198,11 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
     <model-viewer id="mv" camera-controls auto-rotate auto-rotate-delay="2000" environment-image="neutral" shadow-intensity="1.1" shadow-softness="1" exposure="1.05" interaction-prompt="none" touch-action="none" min-camera-orbit="auto auto 5%" max-camera-orbit="auto auto 400%" hidden></model-viewer>
 
     <div class="glass vers" id="vers" hidden></div>
+
+    <details class="glass params" id="params" hidden>
+      <summary>Adjust</summary>
+      <div id="plist"></div>
+    </details>
 
     <div class="glass tools" id="tools" hidden>
       <span id="sws" style="display:flex;gap:6px;align-items:center"></span>
@@ -215,6 +261,7 @@ function add(cls, text) {
   d.className = "msg " + cls;
   if (cls === "bot") d.innerHTML = md(text); else d.textContent = text;
   log.appendChild(d); log.scrollTop = log.scrollHeight;
+  return d;
 }
 function setStatus(t) { $("status").classList.toggle("on", !!t); $("stxt").textContent = t || ""; }
 
@@ -225,6 +272,10 @@ function applyColor() {
 }
 mv.addEventListener("load", applyColor);
 
+function codeText(v) { // the parameters are defined for the script by the server, so show them at the top
+  const p = Object.fromEntries((v.params || []).map(s => [s.key, s.value]));
+  return (Object.keys(p).length ? "P = " + JSON.stringify(p) + "\n\n" : "") + v.code;
+}
 function show(i) {
   const v = versions[i]; cur = i; userColor = null;
   ["ph"].forEach(k => $(k).hidden = true);
@@ -237,7 +288,7 @@ function show(i) {
   $("dot").classList.toggle("bad", !x.valid);
   $("size").textContent = x.size_mm.join(" × ") + " mm";
   $("vol").textContent = x.volume_mm3.toLocaleString() + " mm³";
-  $("dlStep").href = v.step; $("dlGlb").href = v.glb; $("code").textContent = v.code;
+  $("dlStep").href = v.step; $("dlGlb").href = v.glb; $("code").textContent = codeText(v);
   const vs = $("vers"); vs.innerHTML = "";
   vs.hidden = versions.length < 2;
   versions.forEach((_, n) => {
@@ -245,6 +296,42 @@ function show(i) {
     b.className = "vb" + (n === i ? " on" : ""); b.textContent = "v" + (n + 1); b.type = "button";
     b.onclick = () => show(n); vs.appendChild(b);
   });
+  renderParams();
+}
+
+/* ---- sliders: one per parameter the agent exposed; moving one rebuilds the part without the language model ---- */
+let rerunning = false, pendingRerun = null, rerunTarget = -1;
+function renderParams() {
+  const v = versions[cur], box = $("params"), list = $("plist");
+  const specs = v && !v.code_truncated ? (v.params || []) : [];
+  box.hidden = !specs.length; list.innerHTML = "";
+  if (!specs.length) return;
+  if (!box.dataset.seen) { box.open = innerWidth >= 860; box.dataset.seen = "1"; }
+  const values = {};
+  specs.forEach(s => {
+    values[s.key] = s.value;
+    const row = document.createElement("div"); row.className = "prow";
+    const label = document.createElement("label"), name = document.createElement("span"), out = document.createElement("output");
+    name.textContent = s.label; out.textContent = s.value; label.append(name, out);
+    const r = document.createElement("input");
+    r.type = "range"; r.min = s.min; r.max = s.max; r.step = s.step; r.value = s.value; r.setAttribute("aria-label", s.label);
+    r.oninput = () => { out.textContent = r.value; };
+    r.onchange = () => { values[s.key] = Number(r.value); rerun({ ...values }); };
+    row.append(label, r); list.appendChild(row);
+  });
+}
+async function rerun(values) {
+  const v = versions[cur]; if (!v || busy) return;
+  if (rerunning) { pendingRerun = values; return; } // finish the current rebuild first, then apply the latest values
+  rerunning = true; rerunTarget = cur; $("view").classList.add("busy");
+  try {
+    const res = await fetch("/api/rerun", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sid, code: v.code, params: values, color: userColor || v.color || "#8fa1b3", finish: v.finish || "satin" }) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    await readStream(res);
+  } catch (e) { add("err", "Could not rebuild: " + e.message); renderParams(); }
+  rerunning = false; rerunTarget = -1; setStatus(""); $("view").classList.toggle("busy", busy);
+  if (pendingRerun) { const next = pendingRerun; pendingRerun = null; rerun(next); }
 }
 function markSwatch(c) { document.querySelectorAll(".sw").forEach(s => s.classList.toggle("on", s.dataset.c === c)); }
 SW.forEach(c => {
@@ -255,8 +342,16 @@ SW.forEach(c => {
 });
 $("pick").oninput = e => { userColor = e.target.value; markSwatch(null); applyColor(); };
 
-$("bg").onclick = () => { const d = $("view").classList.toggle("dark"); localStorage.cadDark = d ? "1" : ""; };
-if (localStorage.cadDark) $("view").classList.add("dark");
+$("bg").onclick = () => $("view").classList.toggle("dark");
+function applyTheme(t, save) {
+  document.documentElement.dataset.theme = t;
+  $("view").classList.toggle("dark", t === "dark");
+  $("theme").setAttribute("aria-label", t === "dark" ? "Switch to light mode" : "Switch to dark mode");
+  document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#161b22" : "#ffffff";
+  if (save) { try { localStorage.cadTheme = t; } catch (e) {} }
+}
+$("theme").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true);
+applyTheme(document.documentElement.dataset.theme);
 $("rot").onclick = () => { mv.toggleAttribute("auto-rotate"); $("rot").classList.toggle("on", mv.hasAttribute("auto-rotate")); };
 $("home").onclick = () => { mv.cameraTarget = "auto auto auto"; mv.cameraOrbit = "auto auto auto"; mv.fieldOfView = "auto"; };
 $("codeBtn").onclick = () => $("drawer").hidden = !$("drawer").hidden;
@@ -266,58 +361,131 @@ $("copy").onclick = async () => { await navigator.clipboard.writeText($("code").
 /* ---- events (from the chat stream or from a voice call) ---- */
 let sessionTokens = 0, room = null;
 const fmt = n => n.toLocaleString();
+/* The page speaks AG-UI (https://github.com/ag-ui-protocol/ag-ui): RUN_*, TEXT_MESSAGE_* and CUSTOM events.
+   Events in the older { type, data } shape still work, so a voice worker you have not redeployed does not break the page. */
 function onEvent(ev) {
-  if (ev.type === "status") setStatus(ev.data);
-  else if (ev.type === "text") add("bot", ev.data);
-  else if (ev.type === "model") { versions.push(ev.data); show(versions.length - 1); if (room) setStatus(""); }
-  else if (ev.type === "voice_text") { setStatus(""); add(ev.data.role === "user" ? "me" : "bot", ev.data.text); }
-  else if (ev.type === "usage") {
-    const u = ev.data; sessionTokens += u.total_tokens;
+  const t = ev.type;
+  if (t === "RUN_STARTED") setStatus("Thinking...");
+  else if (t === "TEXT_MESSAGE_START") msgStart(ev.messageId, ev.role);
+  else if (t === "TEXT_MESSAGE_CONTENT") msgDelta(ev.messageId, ev.delta);
+  else if (t === "TEXT_MESSAGE_END") msgEnd(ev.messageId);
+  else if (t === "CUSTOM") custom(ev.name, ev.value);
+  else if (t === "RUN_ERROR") runError(ev.message);
+  else if (t === "text") say("assistant", ev.data);
+  else if (t === "voice_text") say(ev.data.role === "user" ? "user" : "assistant", ev.data.text);
+  else if (t === "error") runError(ev.data);
+  else if (t && t === t.toLowerCase()) custom(t, ev.data);
+}
+
+const live = {}; // messageId -> the chat bubble being filled
+function msgStart(id, role) { const cls = role === "user" ? "me" : "bot"; live[id] = { cls, text: "", el: add(cls, "") }; }
+function msgDelta(id, delta) {
+  const m = live[id]; if (!m) return;
+  m.text += delta;
+  if (m.cls === "bot") m.el.innerHTML = md(m.text); else m.el.textContent = m.text;
+  log.scrollTop = log.scrollHeight;
+}
+function msgEnd(id) { delete live[id]; if (room) setStatus(""); }
+function say(role, text) { const id = "m" + Math.random(); msgStart(id, role); msgDelta(id, text); msgEnd(id); }
+function runError(message) { add("err", message); if (rerunning) renderParams(); }
+
+function addModel(d) {
+  if (d.replace && rerunTarget >= 0 && versions[rerunTarget]) { // a slider rebuild replaces the version it came from
+    const old = versions[rerunTarget].params || [];
+    d.params = (d.params || []).map(p => { const o = old.find(x => x.key === p.key); return o ? { ...p, min: o.min, max: o.max, step: o.step } : p; });
+    versions[rerunTarget] = d;
+    if (cur === rerunTarget) show(cur);
+  } else { versions.push(d); show(versions.length - 1); }
+  if (room) setStatus("");
+}
+
+function renderChoices(d) { // buttons instead of a paragraph of options; a click is sent as the user's next message
+  $("hello")?.remove();
+  const card = document.createElement("div"); card.className = "msg ui";
+  const q = document.createElement("div"); q.className = "uq"; q.textContent = d.question;
+  const row = document.createElement("div"); row.className = "opts";
+  d.options.forEach(o => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "opt";
+    if (o.color) { const dot = document.createElement("i"); dot.style.background = o.color; b.appendChild(dot); }
+    b.append(o.label);
+    b.onclick = () => {
+      row.querySelectorAll("button").forEach(x => x.disabled = true); b.classList.add("picked");
+      const go = () => busy && !room ? setTimeout(go, 150) : reply(o.label); // the agent's run may still be closing
+      go();
+    };
+    row.appendChild(b);
+  });
+  card.append(q, row); log.appendChild(card); log.scrollTop = log.scrollHeight;
+}
+
+function custom(name, d) {
+  if (name === "status") setStatus(d);
+  else if (name === "model") addModel(d);
+  else if (name === "ui") { if (d.kind === "choices") renderChoices(d); }
+  else if (name === "step") {
+    const el = document.createElement("div"); el.className = "step " + (d.ok ? "ok" : "bad");
+    el.innerHTML = `<b>${d.ok ? "✓" : "✗"} Build ${d.n}</b> · ${d.seconds}s · `;
+    el.append(d.note); log.appendChild(el); log.scrollTop = log.scrollHeight;
+  } else if (name === "critic") {
+    const el = document.createElement("div"); el.className = "crit " + (d.verdict === "complete" ? "ok" : "bad");
+    el.textContent = d.verdict === "complete" ? "Reviewer: matches your request" : d.verdict === "needs_user" ? "Reviewer: needs your input" : "Reviewer sent it back: " + d.missing.join("; ");
+    log.appendChild(el); log.scrollTop = log.scrollHeight;
+  } else if (name === "usage") {
+    const u = d; sessionTokens += u.total_tokens;
     $("total").textContent = fmt(sessionTokens) + " tokens this session";
     const m = document.createElement("div"); m.className = "meta";
     m.textContent = `${fmt(u.total_tokens)} tokens (${fmt(u.input_tokens)} in, ${fmt(u.output_tokens)} out) · ${u.seconds}s (model ${u.model_seconds}s, sandbox ${u.sandbox_seconds}s)` + (u.cost_usd != null ? ` · $${u.cost_usd}` : "");
     log.appendChild(m); log.scrollTop = log.scrollHeight;
-  } else if (ev.type === "error") add("err", ev.data);
+  }
 }
 
 /* ---- chat ---- */
+async function readStream(res) { // server-sent events: one "data: {json}" line per event
+  const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const parts = buf.split("\n\n"); buf = parts.pop();
+    for (const p of parts) {
+      if (!p.startsWith("data: ")) continue;
+      onEvent(JSON.parse(p.slice(6)));
+    }
+  }
+}
 async function ask(message) {
-  add("me", message); busy = true; sendBtn.disabled = true; setStatus("Thinking...");
+  add("me", message); busy = true; setStop(true); setStatus("Thinking...");
   try {
     const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: sid, message }) });
-    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "";
-    for (;;) {
-      const { done, value } = await reader.read(); if (done) break;
-      buf += dec.decode(value, { stream: true });
-      const parts = buf.split("\n\n"); buf = parts.pop();
-      for (const p of parts) {
-        if (!p.startsWith("data: ")) continue;
-        onEvent(JSON.parse(p.slice(6)));
-      }
-    }
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    await readStream(res);
   } catch (e) { add("err", "Connection problem: " + e.message); }
-  busy = false; sendBtn.disabled = false; setStatus(""); input.focus();
+  busy = false; setStop(false); setStatus(""); input.focus();
 }
+function reply(text) { // one place for "the user says something", by chat or during a voice call
+  if (room) { room.localParticipant.sendText(text, { topic: "lk.chat" }).catch(e => add("err", "Voice: " + e.message)); return; }
+  ask(text);
+}
+const ARROW = sendBtn.innerHTML, SQUARE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+function setStop(on) {
+  sendBtn.innerHTML = on ? SQUARE : ARROW; sendBtn.setAttribute("aria-label", on ? "Stop" : "Send");
+  $("view").classList.toggle("busy", on || rerunning); $("params").classList.toggle("off", on); // no slider rebuilds while the agent works
+}
+function stopRun() { fetch("/api/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: sid, message: "" }) }); setStatus("Stopping..."); }
 function submit() {
   const t = input.value.trim(); if (!t) return;
-  if (room) { // during a call, typing joins the SAME conversation as your voice
-    input.value = ""; grow();
-    room.localParticipant.sendText(t, { topic: "lk.chat" }).catch(e => add("err", "Voice: " + e.message));
-    return;
-  }
-  if (busy) return;
-  input.value = ""; grow(); ask(t);
+  if (!room && busy) return;
+  input.value = ""; grow(); reply(t);
 }
 function grow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; }
-sendBtn.onclick = submit;
+sendBtn.onclick = () => busy ? stopRun() : submit();
 input.addEventListener("input", grow);
 input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } });
 document.querySelectorAll(".chip").forEach(c => c.onclick = () => { input.value = c.textContent; submit(); });
 
 $("reset").onclick = async () => {
   await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: sid, message: "" }) });
-  versions = []; cur = -1; sessionTokens = 0; $("total").textContent = ""; log.innerHTML = '<div class="msg bot"><p>New design started. What should we build?</p></div>';
-  ["mv", "tools", "info", "vers", "drawer"].forEach(k => $(k).hidden = true); $("ph").hidden = false;
+  versions = []; cur = -1; sessionTokens = 0; pendingRerun = null; $("total").textContent = ""; log.innerHTML = '<div class="msg bot"><p>New design started. What should we build?</p></div>';
+  ["mv", "tools", "info", "vers", "drawer", "params"].forEach(k => $(k).hidden = true); $("ph").hidden = false;
 };
 
 /* ---- zoom, double-click focus, save image ---- */

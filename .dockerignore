@@ -5,5 +5,6 @@ venv/
 .venv/
 __pycache__/
 models/
-solidworks-agent/
 static/
+*.md
+!skills.md

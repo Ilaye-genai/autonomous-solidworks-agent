@@ -1,51 +1,9 @@
-# Virtual environments
+.env
+.env.*
+!.env.example
 venv/
 .venv/
-env/
-.env/
-ENV/
-workspace/
-captures/
-.vscode/
-.langgraph_api/
-saved_designs/
-core.py.bak
-core.py.bak2
-# Byte-compiled / optimized / DLL files
 __pycache__/
-*.py[cod]
-*$py.class
-
-# Environment variables & secrets
-.env
-.env.local
-.env.*.local
-
-# Distribution / packaging
-build/
-dist/
-*.egg-info/
-.eggs/
-
-# Testing & coverage
-.pytest_cache/
-.coverage
-htmlcov/
-.tox/
 models/
-# Type checkers & linters
-.mypy_cache/
-.ruff_cache/
-
-# Jupyter Notebook
-.ipynb_checkpoints/
-
-# IDE & Editor settings
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# OS generated files
-.DS_Store
-Thumbs.db
+.langgraph_api/
+.vercel/
