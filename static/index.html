@@ -144,6 +144,68 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 @media(max-width:860px){main{grid-template-columns:1fr;grid-template-rows:48% 52%}#divider{display:none}.view{order:-1}.tools{flex-wrap:wrap;max-width:calc(100% - 28px);justify-content:flex-end}}
 @media(max-width:860px){.params{top:122px;width:calc(100% - 28px);max-height:140px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* ---- responsive, viewer-first layout ---- */
+.mobile-tool-toggle,.mobile-chat-toggle{display:none}
+#moreInfo{display:none}
+@media (max-width: 860px){
+  html,body{height:100%;height:100dvh;overflow:hidden}
+  .top{height:50px;padding:0 12px;gap:8px}
+  .top .total{display:none}
+  .top .brand{font-size:14px}
+  .top #reset{padding:6px 10px;font-size:12px}
+  main#main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:0}
+  #divider{display:none}
+  .view{order:-1;min-height:220px}
+  .chat{order:1;min-height:0;max-height:min(40dvh,340px);border-top:1px solid var(--line)}
+  #log{min-height:0;max-height:min(29dvh,280px);padding:12px 14px;gap:10px}
+  .hello{padding:4px 0}
+  .hello h2{font-size:18px}
+  .hello p{font-size:12px;margin-bottom:10px}
+  .chips{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .chip{font-size:12px;padding:8px 9px}
+  .composer{padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+  .box{gap:7px;padding:7px 7px 7px 11px}
+  textarea{min-height:36px;max-height:90px;font-size:14px}
+  #call,#send{width:38px;height:38px}
+  .mobile-chat-toggle{width:100%;align-items:center;justify-content:space-between;padding:8px 14px 2px;border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:600}
+  body.has-design .mobile-chat-toggle{display:flex}
+  body.has-design .chat:not(.expanded) #log{display:none}
+  body.has-design .chat.expanded #log{display:flex;max-height:min(29dvh,260px)}
+  #view .mobile-tool-toggle{display:inline-flex;align-items:center;gap:7px;position:absolute;top:12px;right:12px;z-index:8;padding:8px 12px;border-radius:999px;font-size:12px;font-weight:600}
+  #view.controls-open .mobile-tool-toggle{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+  #view .tools{display:none;top:56px;left:10px;right:10px;max-width:none;max-height:min(31dvh,190px);overflow:auto;flex-wrap:wrap;justify-content:flex-start;gap:5px;padding:7px;z-index:7}
+  #view.controls-open .tools{display:flex}
+  .sw{width:21px;height:21px;flex:none}
+  .ib{width:32px;height:32px;flex:none}
+  .vers{top:12px;left:10px;max-width:calc(100% - 112px)}
+  .params{top:58px;left:10px;width:min(290px,calc(100% - 20px));max-height:min(30dvh,220px);z-index:6}
+  .params summary{padding:8px 11px}
+  .info{left:10px;right:10px;bottom:10px;padding:8px 9px;gap:6px 8px;border-radius:12px;z-index:5}
+  .info .sp{display:none}
+  .info .m{font-size:11px;white-space:nowrap}
+  #vol,#codeBtn,#dlGlb{display:none}
+  #info.expanded #vol,#info.expanded #codeBtn,#info.expanded #dlGlb{display:flex}
+  #moreInfo{display:inline-flex;align-items:center}
+  #info #dlStep{margin-left:auto;padding:8px 10px;font-size:12px}
+  #info.expanded #dlStep{margin-left:0}
+  #drawer{left:10px;right:10px;bottom:92px;max-height:32%}
+  #code{font-size:11px}
+  .meta{font-size:10px}
+}
+@media (max-width: 390px){
+  .info{gap:5px 6px}
+  .info #dlStep{padding:7px 8px;font-size:11px}
+  .m.mono{font-size:10px}
+  .chip{font-size:11px}
+}
+@media (min-width: 861px) and (max-width: 1100px){
+  :root{--chat-w:350px}
+  #log{padding:18px 15px}
+  .tools{gap:4px}
+  .sw{width:20px;height:20px}
+}
+
 </style>
 </head>
 <body>
@@ -155,7 +217,7 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 </div>
 
 <main id="main">
-  <section class="chat">
+  <section class="chat" id="chat">
     <div id="log">
       <div class="hello" id="hello">
         <h2>What shall we design?</h2>
@@ -168,6 +230,10 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
         </div>
       </div>
     </div>
+
+    <button class="mobile-chat-toggle" id="chatToggle" type="button" aria-expanded="false">
+      <span>Conversation</span><span id="chatState">Show</span>
+    </button>
     <div class="composer">
       <div id="status" aria-live="polite"><span class="spin"></span><span id="stxt"></span></div>
       <div id="voice" data-state="connecting" hidden>
@@ -198,6 +264,12 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
     <model-viewer id="mv" camera-controls auto-rotate auto-rotate-delay="2000" environment-image="neutral" shadow-intensity="1.1" shadow-softness="1" exposure="1.05" interaction-prompt="none" touch-action="none" min-camera-orbit="auto auto 5%" max-camera-orbit="auto auto 400%" hidden></model-viewer>
 
     <div class="glass vers" id="vers" hidden></div>
+
+    <button class="glass mobile-tool-toggle" id="toolToggle" type="button" aria-expanded="false" hidden>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+      <span id="toolToggleText">Tools</span>
+    </button>
+
 
     <details class="glass params" id="params" hidden>
       <summary>Adjust</summary>
@@ -230,6 +302,7 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
       <button class="btn" id="codeBtn" type="button">View code</button>
       <a class="btn" id="dlGlb" download="design.glb" href="#">GLB</a>
       <a class="btn pri" id="dlStep" download="design.step" href="#">Download STEP</a>
+      <button class="btn" id="moreInfo" type="button" aria-expanded="false">More</button>
     </div>
   </section>
 </main>
@@ -277,9 +350,13 @@ function codeText(v) { // the parameters are defined for the script by the serve
   return (Object.keys(p).length ? "P = " + JSON.stringify(p) + "\n\n" : "") + v.code;
 }
 function show(i) {
+  document.body.classList.add("has-design");
+  $("chat")?.classList.remove("expanded");
+  $("chatToggle")?.setAttribute("aria-expanded", "false");
+  $("chatState").textContent = "Show";
   const v = versions[i]; cur = i; userColor = null;
   ["ph"].forEach(k => $(k).hidden = true);
-  ["mv", "tools", "info", "vers"].forEach(k => $(k).hidden = false);
+  ["mv", "tools", "info", "vers", "toolToggle"].forEach(k => $(k).hidden = false);
   mv.src = v.glb;
   $("pick").value = v.color || "#8fa1b3";
   markSwatch(v.color);
@@ -343,6 +420,24 @@ SW.forEach(c => {
 $("pick").oninput = e => { userColor = e.target.value; markSwatch(null); applyColor(); };
 
 $("bg").onclick = () => $("view").classList.toggle("dark");
+
+/* Mobile controls stay tucked away so the model remains the main focus. */
+$("toolToggle").onclick = () => {
+  const open = $("view").classList.toggle("controls-open");
+  $("toolToggle").setAttribute("aria-expanded", String(open));
+  $("toolToggleText").textContent = open ? "Close tools" : "Tools";
+};
+$("chatToggle").onclick = () => {
+  const open = $("chat").classList.toggle("expanded");
+  $("chatToggle").setAttribute("aria-expanded", String(open));
+  $("chatState").textContent = open ? "Hide" : "Show";
+  if (open) log.scrollTop = log.scrollHeight;
+};
+$("moreInfo").onclick = () => {
+  const open = $("info").classList.toggle("expanded");
+  $("moreInfo").setAttribute("aria-expanded", String(open));
+  $("moreInfo").textContent = open ? "Less" : "More";
+};
 function applyTheme(t, save) {
   document.documentElement.dataset.theme = t;
   $("view").classList.toggle("dark", t === "dark");
@@ -485,7 +580,14 @@ document.querySelectorAll(".chip").forEach(c => c.onclick = () => { input.value 
 $("reset").onclick = async () => {
   await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: sid, message: "" }) });
   versions = []; cur = -1; sessionTokens = 0; pendingRerun = null; $("total").textContent = ""; log.innerHTML = '<div class="msg bot"><p>New design started. What should we build?</p></div>';
-  ["mv", "tools", "info", "vers", "drawer", "params"].forEach(k => $(k).hidden = true); $("ph").hidden = false;
+  ["mv", "tools", "info", "vers", "drawer", "params", "toolToggle"].forEach(k => $(k).hidden = true);
+  document.body.classList.remove("has-design");
+  $("view").classList.remove("controls-open");
+  $("chat").classList.remove("expanded");
+  $("info").classList.remove("expanded");
+  $("toolToggleText").textContent = "Tools";
+  $("moreInfo").textContent = "More";
+  $("ph").hidden = false;
 };
 
 /* ---- zoom, double-click focus, save image ---- */
