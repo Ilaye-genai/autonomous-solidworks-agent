@@ -48,10 +48,12 @@ server.setup_fnc = prewarm
 
 
 def upload_model(data: dict):
-    """Copy the GLB and STEP from this worker's disk to the website that serves them."""
+    """Copy the GLB and STEP (a build stage has only a GLB) from this worker's disk to the website that serves them."""
     if not WEB_URL:
         return  # local run: the website reads the same models/ folder
     for key in ("glb", "step"):
+        if key not in data:
+            continue
         _, _, sid, name = data[key].split("/")  # /models/<sid>/<file>
         request = urllib.request.Request(
             f"{WEB_URL}/api/internal/upload/{sid}/{name}",
@@ -81,11 +83,13 @@ async def entrypoint(ctx: JobContext):
             send(event)
 
     def emit(kind, data):  # tools run in worker threads
-        if kind == "model":
+        if kind in ("model", "build_step"):
             try:
                 upload_model(data)  # the files must exist on the website before the page asks for them
             except Exception as e:
                 logger.exception("model upload failed")
+                if kind == "build_step":
+                    return  # a missing build stage only makes the replay shorter
                 publish("error", f"Built the part, but could not send it to the website: {e}")
                 raise
         publish(kind, data)

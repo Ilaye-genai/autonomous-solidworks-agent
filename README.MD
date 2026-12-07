@@ -22,6 +22,8 @@ browser -> FastAPI (main.py + cad/) -> Gemini via OpenRouter -> CadQuery in a Da
 | `cad/agent.py` | the agent, the reviewer loop, one-message runner |
 | `cad/tools.py` | the tools: `run_cadquery`, `get_design_principles` |
 | `cad/sandbox.py` | Daytona sandboxes and the snapshot |
+| `cad/stt.py` | dictation: audio from the mic button in, text out (Groq Whisper) |
+| `cad/codestream.py` | reads the code out of a tool call while the model is still writing it |
 | `cad/prompts.py` | every prompt and the scripts that run inside the sandbox |
 | `cad/guard.py` | blocks risky code before it runs |
 | `cad/config.py`, `cad/state.py`, `cad/lifecycle.py` | settings, in-memory session state, clean-up |
@@ -30,6 +32,10 @@ browser -> FastAPI (main.py + cad/) -> Gemini via OpenRouter -> CadQuery in a Da
 | `studio.py`, `langgraph.json` | open the agent in LangGraph Studio: `langgraph dev` |
 
 ## Notes
+- Live build: the agent marks stages with `snap("label", wp)`. The page replays them step by step, streams the chat
+  text and shows the code as it is written. Slider rebuilds skip the stages.
+- Two voice features: the dictation button (speech to text in the message box, Groq Whisper via `/api/transcribe`)
+  and the LiveKit voice call (a live conversation: Groq speech to text, Deepgram voice).
 - Nothing is saved to a database. Conversations and files live in server memory and are wiped after `IDLE_MINUTES`.
 - The safety check is a speed bump. The Daytona sandbox is the real boundary.
 - Voice: the website and the worker need the same LiveKit project. If the worker runs elsewhere, set `WEB_URL` and
