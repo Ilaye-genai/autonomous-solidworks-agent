@@ -50,9 +50,26 @@ studio_graph = make_agent()        # for LangGraph Studio, which brings its own 
 
 
 def text_of(content):
+    """Extract only user-facing text; never mistake a reasoning block for the final answer."""
     if isinstance(content, str):
         return content
-    return "".join(b.get("text", "") for b in content if isinstance(b, dict))
+    if isinstance(content, dict):
+        if content.get("type") in ("text", "output_text"):
+            return str(content.get("text") or content.get("content") or "")
+        return ""
+    if isinstance(content, (list, tuple)):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and block.get("type") in ("text", "output_text"):
+                parts.append(str(block.get("text") or block.get("content") or ""))
+            else:
+                block_type = getattr(block, "type", None)
+                if block_type in ("text", "output_text"):
+                    parts.append(str(getattr(block, "text", "") or ""))
+        return "".join(parts)
+    return str(getattr(content, "text", "") or "")
 
 
 def critique(sid, final_text, use):
@@ -108,20 +125,41 @@ def run_agent(sid, message, emit):
             if sid in stop_flags:
                 return None
             for node, update in chunk.items():
-                for m in (update or {}).get("messages", []):
-                    if node == "model":
+                messages = (update or {}).get("messages", [])
+                for m in messages:
+                    # Do not depend on a particular graph node name. Middleware and
+                    # LangGraph upgrades can change update keys while preserving message types.
+                    if isinstance(m, AIMessage):
                         u = getattr(m, "usage_metadata", None) or {}
                         for k in ("input_tokens", "output_tokens", "total_tokens"):
                             use[k] += u.get(k, 0)
                         use["model_calls"] += 1
                         t = text_of(m.content).strip()
-                        if m.tool_calls:  # narration before a tool call is a status line, not a chat bubble
+                        if m.tool_calls:
                             emit("status", t[:90] if t else "Building model...")
                         elif t:
                             emit("text", t)
                             final = t
-                    elif node == "tools":
-                        emit("status", "Fixing an error..." if '"ok": false' in str(m.content) else "Thinking...")
+                        elif getattr(m, "invalid_tool_calls", None):
+                            emit("status", "The model returned an invalid tool call. Trying to recover...")
+                    elif isinstance(m, ToolMessage) or node == "tools":
+                        emit("status", "Fixing an error..." if '"ok": false' in str(getattr(m, "content", "")) else "Thinking...")
+
+        # Some graph/provider combinations do not expose the final assistant text in
+        # the update payload. Recover it from the checkpoint before declaring a blank turn.
+        if not final:
+            try:
+                snapshot = agent.get_state(cfg)
+                saved = (snapshot.values or {}).get("messages", [])
+                for saved_message in reversed(saved):
+                    if isinstance(saved_message, AIMessage) and not saved_message.tool_calls:
+                        recovered = text_of(saved_message.content).strip()
+                        if recovered:
+                            emit("text", recovered)
+                            final = recovered
+                            break
+            except Exception:
+                pass
         return final
 
     try:
@@ -133,6 +171,9 @@ def run_agent(sid, message, emit):
                 break
             if sid in ui_shown:  # the agent asked the user something with buttons: wait for the answer
                 ui_shown.discard(sid)
+                break
+            if not final:
+                emit("text", "I finished processing, but the model did not return a readable reply. Please try again. If this continues, the model response needs checking in the server logs.")
                 break
             if critic_llm is None or not ran_code.get(sid) or sid not in last_run:
                 break
