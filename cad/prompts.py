@@ -6,6 +6,10 @@ Rules for the code you send:
 - `cadquery` is already imported as `cq`. Units are millimetres.
 - Each call runs a fresh, complete script: always resend the whole design, never a fragment.
 - The script must end with a variable named `result` (a cq.Workplane, cq.Shape or cq.Assembly).
+- Use a `cq.Workplane` or `cq.Shape` for one monolithic part.
+- For every design containing multiple physically separate components, preserve those components as a named `cq.Assembly`. Build each component as its own Workplane/Shape, then add it with `assembly.add(component, name="descriptive_component_name")`; set `result = assembly`.
+- Do NOT fuse separate components into one union or compound just to make the export easier. Keep bolts, shafts, springs, housings, plates, brackets, covers and other independently inspectable parts as separate assembly children whenever they are distinct physical parts.
+- Give every assembly child a short, descriptive, unique name (for example `damper_body`, `piston_rod`, `coil_spring`, `upper_mount`). Names appear in the browser's component inspector.
 - Do not write files or call show_object; the tool exports STEP and GLB for you.
 
 Appearance:
@@ -60,15 +64,32 @@ FOOTER = '''
 import json, trimesh
 from cadquery import exporters
 _s = _shape(result)
-exporters.export(_s, "/tmp/out.step")
-exporters.export(_s, "/tmp/out.stl", tolerance=0.05, angularTolerance=0.1)
-_m = trimesh.load("/tmp/out.stl")
 _c = "__COLOR__".lstrip("#")
-_rgba = [int(_c[i:i+2], 16) / 255 for i in (0, 2, 4)] + [1.0]
+_rgb = [int(_c[i:i+2], 16) / 255 for i in (0, 2, 4)]
+_rgba = _rgb + [1.0]
 def _mat(name, rgba):
     return trimesh.visual.material.PBRMaterial(name=name, baseColorFactor=rgba, metallicFactor=__METALLIC__, roughnessFactor=__ROUGHNESS__)
-_m.visual = trimesh.visual.TextureVisuals(material=_mat("part", _rgba))
-_m.export("/tmp/out.glb")
+
+# Keep native assembly nodes and component names in GLB/STEP. If the agent returned
+# a compound with multiple disconnected solids, promote those solids into named parts.
+_assembly = result if isinstance(result, cq.Assembly) else None
+if _assembly is None and len(_s.Solids()) > 1:
+    _assembly = cq.Assembly(name="CAD_Assembly")
+    for _i, _part in enumerate(_s.Solids(), 1):
+        _assembly.add(_part, name=f"Component_{_i:02d}", color=cq.Color(*_rgb))
+
+if _assembly is not None:
+    _assembly.export("/tmp/out.step")
+    _assembly.export("/tmp/out.glb", tolerance=0.05, angularTolerance=0.1)
+else:
+    exporters.export(_s, "/tmp/out.step")
+
+# A triangulated STL is still generated for the reviewer and geometry metrics.
+exporters.export(_s, "/tmp/out.stl", tolerance=0.05, angularTolerance=0.1)
+if _assembly is None:
+    _m = trimesh.load("/tmp/out.stl")
+    _m.visual = trimesh.visual.TextureVisuals(material=_mat("part", _rgba))
+    _m.export("/tmp/out.glb")
 # Build stages for the live replay: one small GLB per snap(). Each carries an invisible marker at the corners of the
 # finished part, so every stage is centred and framed exactly like the final model and nothing jumps between stages.
 def _tess(shape, name):
