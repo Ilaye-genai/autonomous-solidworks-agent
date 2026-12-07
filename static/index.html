@@ -11,6 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
 <script src="/static/cad-animation.js" defer></script>
+<script type="module" src="/static/cad-inspector.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.25.0/dist/livekit-client.umd.js"></script>
 <style>
 :root{--bg:#f4f5f7;--panel:#fff;--text:#14181f;--muted:#667085;--line:#e4e7ec;--accent:#d94f0a;--accent-h:#bf4308;--soft:#fff1ea;--ok:#12805c;--warn:#b42318;
@@ -91,9 +92,6 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 .btn{border:1px solid var(--gline,var(--line));background:none;color:inherit;border-radius:8px;padding:6px 12px;font-weight:500;font-size:13px;text-decoration:none}
 .btn:hover{background:rgba(127,127,127,.15)}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.btn.pri:hover{background:var(--accent-h)}
-#drawer{left:14px;right:14px;bottom:76px;max-height:42%;display:flex;flex-direction:column;overflow:hidden}
-#drawer header{display:flex;justify-content:space-between;align-items:center;padding:8px 8px 8px 14px;border-bottom:1px solid var(--gline,var(--line));font-weight:600;font-size:13px}
-#code{margin:0;padding:12px 14px;overflow:auto;font:12.5px/1.55 "JetBrains Mono",ui-monospace,monospace}
 .total{color:var(--muted);font-size:13px;margin-right:auto;margin-left:18px}
 .meta{align-self:flex-start;margin:-8px 0 0 4px;font-size:12px;color:var(--muted);font-family:"JetBrains Mono",ui-monospace,monospace}
 #call{width:34px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);display:grid;place-items:center;flex:none}
@@ -185,9 +183,9 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
   .info{left:10px;right:10px;bottom:10px;padding:8px 9px;gap:6px 8px;border-radius:12px;z-index:5}
   .info .sp{display:none}
   .info .m{font-size:11px;white-space:nowrap}
-  #vol,#codeBtn,#dlGlb{display:none}
-  #info.expanded #vol,#info.expanded #codeBtn,#info.expanded #dlGlb{display:flex}
-  #moreInfo{display:inline-flex;align-items:center}
+  #vol,#dlGlb{display:none}
+#info.expanded #vol,#info.expanded #dlGlb{display:flex}
+#moreInfo{display:inline-flex;align-items:center}
   #info #dlStep{margin-left:auto;padding:8px 10px;font-size:12px}
   #info.expanded #dlStep{margin-left:0}
   #drawer{left:10px;right:10px;bottom:92px;max-height:32%}
@@ -228,6 +226,25 @@ model-viewer.mvx:not(.on){pointer-events:none}
 #dictate:disabled{opacity:.5;cursor:default}
 @keyframes pulse{50%{box-shadow:0 0 0 5px rgba(180,35,24,.25)}}
 @media(max-width:860px){#orb{width:92px;height:92px}.stepbadge{top:auto;bottom:70px}#dictate{width:38px;height:38px}}
+
+.cad-inspector{position:fixed;inset:0;z-index:1000;background:#111720;color:#e8edf4;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif}
+.cad-inspector header{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #303a47;background:#171e28}
+.cad-inspector header strong{display:block;font-size:14px}.cad-inspector header small{display:block;color:#9aa8b8;font-size:11px;margin-top:3px}
+.cad-inspector button{cursor:pointer}.ci-close{border:0;background:#293341;color:#fff;border-radius:9px;width:36px;height:36px;font-size:24px}
+.cad-inspector nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid #303a47}
+.cad-inspector nav div{display:flex;gap:4px;padding:3px;background:#202a37;border-radius:10px}
+.cad-inspector nav button{border:0;border-radius:7px;background:transparent;color:#c7d0dc;padding:8px 11px;font-size:12px}
+.cad-inspector nav button.active{background:#d85b22;color:white}.ci-reset{margin-left:auto;background:#293341!important}
+.cad-inspector section{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:0;flex:1}
+.cad-inspector aside{overflow:auto;background:#171e28;border-right:1px solid #303a47;padding:12px}
+.cad-inspector aside>b{font-size:10px;letter-spacing:.12em;color:#95a3b4;display:flex;justify-content:space-between;margin-bottom:12px}
+.ci-list{display:flex;flex-direction:column;gap:4px}.ci-row{display:flex;align-items:center;gap:5px;border-radius:8px;padding:3px}.ci-row.selected{background:#29394b}.ci-row.off{opacity:.45}
+.ci-eye{width:30px;background:transparent!important;color:#aab8c8!important}.ci-name{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:transparent!important;color:#e3eaf2!important;font-size:12px!important}
+.ci-all{margin-top:12px;background:#202a37!important}.ci-empty{font-size:12px;line-height:1.55;color:#aab8c8}
+.ci-canvas{position:relative;min-width:0;min-height:0;overflow:hidden}.ci-canvas canvas{display:block;width:100%;height:100%}
+.ci-canvas label{position:absolute;left:14px;bottom:12px;background:#151d27c9;color:#aebaca;padding:7px 10px;border-radius:7px;font-size:11px;pointer-events:none}
+.ci-load{position:absolute;inset:0;display:grid;place-items:center;color:#b8c5d4;font-size:13px;pointer-events:none}
+@media(max-width:680px){.cad-inspector section{grid-template-columns:132px minmax(0,1fr)}.cad-inspector aside{padding:8px 5px}.ci-name{font-size:11px!important}.cad-inspector nav{padding:8px 7px;gap:5px}.cad-inspector nav button{padding:7px 6px;font-size:10px}.cad-inspector header{padding:10px 12px}}
 </style>
 </head>
 <body>
@@ -308,6 +325,7 @@ model-viewer.mvx:not(.on){pointer-events:none}
       <span class="sep"></span>
       <button class="ib" id="bg" type="button" title="Toggle background" aria-label="Toggle background"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
       <button class="ib on" id="rot" type="button" title="Auto-rotate" aria-label="Auto-rotate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg></button>
+      <button class="btn" id="inspectBtn" type="button" title="Inspect individual components" hidden>Inspect parts</button>
       <span class="sep"></span>
       <button class="ib" id="zin" type="button" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg></button>
       <button class="ib" id="zout" type="button" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/></svg></button>
@@ -317,17 +335,12 @@ model-viewer.mvx:not(.on){pointer-events:none}
       <button class="ib" id="shot" type="button" title="Save image" aria-label="Save image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     </div>
 
-    <div class="glass" id="drawer" hidden>
-      <header><span id="drawerTitle">CadQuery code</span><span><button class="btn" id="copy" type="button">Copy</button> <button class="ib" id="closeCode" type="button" aria-label="Close" style="display:inline-grid;vertical-align:middle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span></header>
-      <pre id="code"></pre>
-    </div>
-
-    <div class="glass info" id="info" hidden>
+<div class="glass info" id="info" hidden>
       <span class="m"><span class="dot" id="dot"></span><span id="valid"></span></span>
       <span class="m mono" id="size"></span>
       <span class="m mono" id="vol"></span>
       <span class="sp"></span>
-      <button class="btn" id="codeBtn" type="button">View code</button>
+      
       <a class="btn" id="dlGlb" download="design.glb" href="#">GLB</a>
       <a class="btn pri" id="dlStep" download="design.step" href="#">Download STEP</a>
       <button class="btn" id="moreInfo" type="button" aria-expanded="false">More</button>
@@ -503,10 +516,6 @@ function onDbl(e) {
 [mvA, mvB].forEach(wire);
 $("skip").onclick = () => { skipReplay = true; };
 
-function codeText(v) { // the parameters are defined for the script by the server, so show them at the top
-  const p = Object.fromEntries((v.params || []).map(s => [s.key, s.value]));
-  return (Object.keys(p).length ? "P = " + JSON.stringify(p) + "\n\n" : "") + v.code;
-}
 function show(i, keepFrame = false) {
   document.body.classList.add("has-design");
   $("chat")?.classList.remove("expanded");
@@ -514,7 +523,7 @@ function show(i, keepFrame = false) {
   $("chatState").textContent = "Show";
   const v = versions[i]; cur = i; userColor = null; clearPin();
   $("ph").hidden = true;
-  ["tools", "info", "vers", "toolToggle"].forEach(k => $(k).hidden = false);
+  ["tools", "info", "vers", "toolToggle", "inspectBtn"].forEach(k => $(k).hidden = false);
   $("pick").value = v.color || "#8fa1b3";
   markSwatch(v.color);
   const x = v.metrics;
@@ -522,7 +531,7 @@ function show(i, keepFrame = false) {
   $("dot").classList.toggle("bad", !x.valid);
   $("size").textContent = x.size_mm.join(" × ") + " mm";
   $("vol").textContent = x.volume_mm3.toLocaleString() + " mm³";
-  $("dlStep").href = v.step; $("dlGlb").href = v.glb; $("code").textContent = codeText(v); $("drawerTitle").textContent = "CadQuery code";
+  $("dlStep").href = v.step; $("dlGlb").href = v.glb;
   const vs = $("vers"); vs.innerHTML = "";
   vs.hidden = versions.length < 2;
   versions.forEach((_, n) => {
@@ -609,9 +618,6 @@ $("theme").onclick = () => applyTheme(document.documentElement.dataset.theme ===
 applyTheme(document.documentElement.dataset.theme);
 $("rot").onclick = () => { mv.toggleAttribute("auto-rotate"); $("rot").classList.toggle("on", mv.hasAttribute("auto-rotate")); };
 $("home").onclick = () => { mv.cameraTarget = "auto auto auto"; mv.cameraOrbit = "auto auto auto"; mv.fieldOfView = "auto"; };
-$("codeBtn").onclick = () => { codeAuto = false; $("drawer").hidden = !$("drawer").hidden; };
-$("closeCode").onclick = () => $("drawer").hidden = true;
-$("copy").onclick = async () => { await navigator.clipboard.writeText($("code").textContent); $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy", 1200); };
 
 /* ---- events (from the chat stream or from a voice call) ---- */
 let sessionTokens = 0, room = null;
@@ -645,18 +651,8 @@ function say(role, text) { const id = "m" + Math.random(); msgStart(id, role); m
 function runError(message) { add("err", message); if (rerunning) renderParams(); }
 
 /* Models and build stages arrive as events; they are shown one after another, in order. */
-let chain = Promise.resolve(), replayed = false, codeBuf = "", codeAuto = false, codeFrame = 0;
+let chain = Promise.resolve(), replayed = false;
 const enqueue = fn => (chain = chain.then(fn).catch(e => console.error(e)));
-
-function codeDelta(d) { // the CadQuery code appears in the drawer while the model is still writing it
-  if (d.start) {
-    codeBuf = ""; setStatus("Writing the CadQuery code...");
-    $("drawerTitle").textContent = "Writing CadQuery…";
-    if ($("drawer").hidden) { $("drawer").hidden = false; codeAuto = true; }
-  }
-  codeBuf += d.delta;
-  if (!codeFrame) codeFrame = requestAnimationFrame(() => { codeFrame = 0; $("code").textContent = codeBuf; $("code").scrollTop = $("code").scrollHeight; });
-}
 
 async function playStep(d) { // one stage of the build: it fades in, what it added glows, then it holds for a moment
   if (skipReplay) return;
@@ -670,7 +666,6 @@ async function playStep(d) { // one stage of the build: it fades in, what it add
 async function addModel(d, target) {
   $("stepbadge").hidden = true;
   const keep = replayed || (d.replace && target >= 0); replayed = false; // stages and rebuilds keep the camera framing
-  if (codeAuto) { $("drawer").hidden = true; codeAuto = false; }
   if (d.replace && target >= 0 && versions[target]) { // a slider rebuild replaces the version it came from
     const old = versions[target].params || [];
     d.params = (d.params || []).map(p => { const o = old.find(x => x.key === p.key); return o ? { ...p, min: o.min, max: o.max, step: o.step } : p; });
@@ -703,7 +698,6 @@ function custom(name, d) {
   if (name === "status") setStatus(d);
   else if (name === "model") { const target = rerunTarget; enqueue(() => addModel(d, target)); }
   else if (name === "build_step") enqueue(() => playStep(d));
-  else if (name === "code_delta") codeDelta(d);
   else if (name === "text_retract") { // words typed before a tool call were narration: they go to the status line instead
     const m = live[d.id]; if (m) { m.el.remove(); delete live[d.id]; }
     setStatus((d.text || "").slice(0, 90));
@@ -775,8 +769,8 @@ document.querySelectorAll(".chip").forEach(c => c.onclick = () => { input.value 
 $("reset").onclick = async () => {
   await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: sid, message: "" }) });
   versions = []; cur = -1; sessionTokens = 0; pendingRerun = null; $("total").textContent = ""; log.innerHTML = '<div class="msg bot"><p>New design started. What should we build?</p></div>';
-  skipReplay = false; replayed = false; ghostOn = false; dimsOn = false; codeAuto = false; clearPin();
-  ["tools", "info", "vers", "drawer", "params", "toolToggle", "stepbadge", "ghost", "ghostBtn"].forEach(k => $(k).hidden = true);
+  skipReplay = false; replayed = false; ghostOn = false; dimsOn = false; clearPin();
+  ["tools", "info", "vers", "params", "toolToggle", "stepbadge", "ghost", "ghostBtn"].forEach(k => $(k).hidden = true);
   [mvA, mvB, ghost].forEach(el => { el.hidden = true; el.classList.remove("on"); el.removeAttribute("src"); el.querySelectorAll(".dimlab").forEach(n => n.remove()); });
   mv = mvA; $("dimBtn").classList.remove("on"); $("ghostBtn").classList.remove("on");
   document.body.classList.remove("has-design");
