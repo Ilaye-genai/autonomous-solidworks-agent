@@ -54,7 +54,7 @@ def translate(kind: str, data) -> list:
         return message("user" if data.get("role") == "user" else "assistant", text) if text.strip() else []
     if kind == "error":
         return [run_error(data)]
-    return [custom(kind, data)]  # status, model, build_step, code_delta, text_retract, step, critic, usage, ui
+    return [custom(kind, data)]  # status, model, build_step, text_retract, step, critic, usage, ui
 
 
 def sse(event: dict) -> str:
