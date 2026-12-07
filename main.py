@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from cad import lifecycle
-from cad.config import MODELS
+from cad.config import MODELS, ROOT
 from cad.routes import router
 
 
@@ -17,5 +17,9 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan)
-app.include_router(router)
+
+# index() serves static/index.html directly; this mount is also required for
+# its JavaScript, CSS, icons and other /static/... assets to load in production.
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 app.mount("/models", StaticFiles(directory=MODELS), name="models")
+app.include_router(router)
