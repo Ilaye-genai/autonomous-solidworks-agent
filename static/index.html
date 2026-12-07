@@ -618,6 +618,7 @@ $("theme").onclick = () => applyTheme(document.documentElement.dataset.theme ===
 applyTheme(document.documentElement.dataset.theme);
 $("rot").onclick = () => { mv.toggleAttribute("auto-rotate"); $("rot").classList.toggle("on", mv.hasAttribute("auto-rotate")); };
 $("home").onclick = () => { mv.cameraTarget = "auto auto auto"; mv.cameraOrbit = "auto auto auto"; mv.fieldOfView = "auto"; };
+$("inspectBtn").onclick = () => { const v = versions[cur]; if (v?.glb) window.CADInspector?.open(v.glb); };
 
 /* ---- events (from the chat stream or from a voice call) ---- */
 let sessionTokens = 0, room = null;
@@ -770,7 +771,7 @@ $("reset").onclick = async () => {
   await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: sid, message: "" }) });
   versions = []; cur = -1; sessionTokens = 0; pendingRerun = null; $("total").textContent = ""; log.innerHTML = '<div class="msg bot"><p>New design started. What should we build?</p></div>';
   skipReplay = false; replayed = false; ghostOn = false; dimsOn = false; clearPin();
-  ["tools", "info", "vers", "params", "toolToggle", "stepbadge", "ghost", "ghostBtn"].forEach(k => $(k).hidden = true);
+  ["tools", "info", "vers", "params", "toolToggle", "stepbadge", "ghost", "ghostBtn", "inspectBtn"].forEach(k => $(k).hidden = true);
   [mvA, mvB, ghost].forEach(el => { el.hidden = true; el.classList.remove("on"); el.removeAttribute("src"); el.querySelectorAll(".dimlab").forEach(n => n.remove()); });
   mv = mvA; $("dimBtn").classList.remove("on"); $("ghostBtn").classList.remove("on");
   document.body.classList.remove("has-design");
