@@ -23,13 +23,15 @@ SANDBOX_MEMORY = int(os.getenv("SANDBOX_MEMORY", 4))
 CRITIC_ON = os.getenv("CRITIC", "on").lower() != "off"
 MAX_CRITIC_ROUNDS = int(os.getenv("MAX_CRITIC_ROUNDS", 2))   # how often the reviewer may send work back
 
-# OpenRouter provider routing. Leave PROVIDER_ONLY empty to allow OpenRouter
-# to select an available provider for DeepSeek V4.1 Flash 1017.
-# Override in .env: PROVIDER_ONLY (comma separated), ALLOW_FALLBACKS (true/false),
-# REASONING (on/off).
+# OpenRouter provider routing. Reasoning remains enabled by default, but its
+# effort is explicit so a short greeting cannot consume the entire output budget.
+# Override in .env: PROVIDER_ONLY, ALLOW_FALLBACKS, REASONING, REASONING_EFFORT.
 PROVIDER_ONLY = os.getenv("PROVIDER_ONLY", "")
 ALLOW_FALLBACKS = os.getenv("ALLOW_FALLBACKS", "true").lower() == "true"
 REASONING_ON = os.getenv("REASONING", "on").lower() != "off"
+_ALLOWED_REASONING_EFFORTS = {"minimal", "low", "medium", "high", "xhigh", "max"}
+_requested_effort = os.getenv("REASONING_EFFORT", "medium").lower()
+REASONING_EFFORT = _requested_effort if _requested_effort in _ALLOWED_REASONING_EFFORTS else "medium"
 
 
 def make_llm(name: str) -> ChatOpenAI:
@@ -38,7 +40,7 @@ def make_llm(name: str) -> ChatOpenAI:
     if only:
         extra["provider"] = {"only": only, "allow_fallbacks": ALLOW_FALLBACKS}
     if REASONING_ON:
-        extra["reasoning"] = {"enabled": True}
+        extra["reasoning"] = {"enabled": True, "effort": REASONING_EFFORT, "summary": "concise"}
     return ChatOpenAI(model=name, base_url="https://openrouter.ai/api/v1", api_key=os.environ["OPENROUTER_API_KEY"],
                       max_tokens=12000, max_retries=4, timeout=180, extra_body=extra or None)
 
