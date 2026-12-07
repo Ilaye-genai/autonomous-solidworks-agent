@@ -127,5 +127,6 @@ Every feature should depend on as few earlier features as possible, and only on 
 
 - Units are millimetres. Build with `cq.Workplane`: sketch a closed profile, `extrude`, then `cut`/`hole`, and add `fillet`/`chamfer` last.
 - The script must end with `result`. Each run is a fresh script, so resend the whole design.
+- Mark each finished stage with `wp = snap("Short label", wp)` (3 to 8 stages: base, holes, fillets). `snap` is already defined and returns its input.
 - Read the model report after every run: `valid`, `solids`, `size_mm`, `volume_mm3`, `faces` and `cylinders_mm` (diameters of every round surface, holes included). Compare them with the plan.
 - If `fillet` or `chamfer` fails, reduce the radius, select fewer edges, or apply it before the cuts that create thin walls.
