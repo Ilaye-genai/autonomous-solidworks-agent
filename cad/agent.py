@@ -11,7 +11,6 @@ from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, Sys
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.errors import GraphRecursionError
 
-from .codestream import partial_code
 from .config import MAX_CRITIC_ROUNDS, MAX_STEPS, critic_llm, model
 from .prompts import CRITIC_PROMPT, RENDER, SYSTEM
 from .state import (emitters, last_active, last_run, param_notes, ran_code, requests_log, resets, sandboxes,
@@ -124,8 +123,6 @@ def run_agent(sid, message, emit):
     def stream_once(content):
         ran_code[sid], final = False, ""
         bubble = None  # the chat bubble being typed out right now: {"id", "text"}
-        calls = {}     # tool call index -> what the model has written of that call so far
-
         def close_bubble():
             nonlocal bubble
             if bubble:
@@ -148,18 +145,9 @@ def run_agent(sid, message, emit):
                         emit("text_start", {"id": bubble["id"], "role": "assistant"})
                     bubble["text"] += text
                     emit("text_delta", {"id": bubble["id"], "delta": text})
-                for tc in chunk.tool_call_chunks or []:
-                    if bubble:  # words before a tool call are narration: they become the status line, not a chat bubble
-                        emit("text_retract", {"id": bubble["id"], "text": bubble["text"].strip()})
-                        bubble = None
-                    c = calls.setdefault(tc.get("index") or 0, {"name": "", "args": "", "sent": 0})
-                    c["name"] = c["name"] or (tc.get("name") or "")
-                    c["args"] += tc.get("args") or ""
-                    if c["name"] == "run_cadquery":  # the page shows the code while the model is still writing it
-                        code = partial_code(c["args"])
-                        if code is not None and len(code) > c["sent"]:
-                            emit("code_delta", {"start": c["sent"] == 0, "delta": code[c["sent"]:]})
-                            c["sent"] = len(code)
+                if chunk.tool_call_chunks and bubble:  # narration before a tool call stays in the status line
+                    emit("text_retract", {"id": bubble["id"], "text": bubble["text"].strip()})
+                    bubble = None
                 continue
             for node, update in payload.items():
                 messages = (update or {}).get("messages", [])
@@ -172,7 +160,6 @@ def run_agent(sid, message, emit):
                             use[k] += u.get(k, 0)
                         use["model_calls"] += 1
                         t = text_of(m.content).strip()
-                        calls.clear()
                         if m.tool_calls:
                             close_bubble()
                             emit("status", t[:90] if t else "Building model...")
