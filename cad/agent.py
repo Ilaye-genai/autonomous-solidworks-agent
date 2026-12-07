@@ -3,13 +3,15 @@ import base64
 import json
 import os
 import time
+import uuid
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import AgentMiddleware
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, SystemMessage, ToolMessage
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.errors import GraphRecursionError
 
+from .codestream import partial_code
 from .config import MAX_CRITIC_ROUNDS, MAX_STEPS, critic_llm, model
 from .prompts import CRITIC_PROMPT, RENDER, SYSTEM
 from .state import (emitters, last_active, last_run, param_notes, ran_code, requests_log, resets, sandboxes,
@@ -121,10 +123,45 @@ def run_agent(sid, message, emit):
 
     def stream_once(content):
         ran_code[sid], final = False, ""
-        for chunk in agent.stream({"messages": [("user", content)]}, cfg, stream_mode="updates"):
+        bubble = None  # the chat bubble being typed out right now: {"id", "text"}
+        calls = {}     # tool call index -> what the model has written of that call so far
+
+        def close_bubble():
+            nonlocal bubble
+            if bubble:
+                emit("text_end", {"id": bubble["id"]})
+                bubble = None
+
+        # "messages" gives tokens as the model writes them; "updates" gives each finished message (usage, tool results).
+        for mode, payload in agent.stream({"messages": [("user", content)]}, cfg, stream_mode=["updates", "messages"]):
             if sid in stop_flags:
+                close_bubble()
                 return None
-            for node, update in chunk.items():
+            if mode == "messages":
+                chunk = payload[0]  # like the update loop below, this does not depend on a graph node name
+                if not isinstance(chunk, AIMessageChunk):
+                    continue
+                text = text_of(chunk.content)
+                if text and (bubble or text.strip()):
+                    if not bubble:
+                        bubble = {"id": uuid.uuid4().hex[:12], "text": ""}
+                        emit("text_start", {"id": bubble["id"], "role": "assistant"})
+                    bubble["text"] += text
+                    emit("text_delta", {"id": bubble["id"], "delta": text})
+                for tc in chunk.tool_call_chunks or []:
+                    if bubble:  # words before a tool call are narration: they become the status line, not a chat bubble
+                        emit("text_retract", {"id": bubble["id"], "text": bubble["text"].strip()})
+                        bubble = None
+                    c = calls.setdefault(tc.get("index") or 0, {"name": "", "args": "", "sent": 0})
+                    c["name"] = c["name"] or (tc.get("name") or "")
+                    c["args"] += tc.get("args") or ""
+                    if c["name"] == "run_cadquery":  # the page shows the code while the model is still writing it
+                        code = partial_code(c["args"])
+                        if code is not None and len(code) > c["sent"]:
+                            emit("code_delta", {"start": c["sent"] == 0, "delta": code[c["sent"]:]})
+                            c["sent"] = len(code)
+                continue
+            for node, update in payload.items():
                 messages = (update or {}).get("messages", [])
                 for m in messages:
                     # Do not depend on a particular graph node name. Middleware and
@@ -135,15 +172,22 @@ def run_agent(sid, message, emit):
                             use[k] += u.get(k, 0)
                         use["model_calls"] += 1
                         t = text_of(m.content).strip()
+                        calls.clear()
                         if m.tool_calls:
+                            close_bubble()
                             emit("status", t[:90] if t else "Building model...")
                         elif t:
-                            emit("text", t)
+                            if bubble:  # this reply was already typed out live
+                                close_bubble()
+                            else:
+                                emit("text", t)
                             final = t
                         elif getattr(m, "invalid_tool_calls", None):
+                            close_bubble()
                             emit("status", "The model returned an invalid tool call. Trying to recover...")
                     elif isinstance(m, ToolMessage) or node == "tools":
                         emit("status", "Fixing an error..." if '"ok": false' in str(getattr(m, "content", "")) else "Thinking...")
+        close_bubble()
 
         # Some graph/provider combinations do not expose the final assistant text in
         # the update payload. Recover it from the checkpoint before declaring a blank turn.

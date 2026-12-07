@@ -16,6 +16,10 @@ Appearance:
 
 How to work:
 - Plan the main body first, then add features (holes, fillets, chamfers) in separate steps so errors are easy to locate.
+- Build the part in 3 to 8 stages and mark each finished stage with `snap("Short label", wp)`, for example the base form,
+  then the holes, then the fillets. `snap` returns what you give it, so write `wp = snap("Base plate", wp)`. The user
+  watches the stages build up on screen. Keep labels under 30 characters, do not call snap inside a loop, and still end
+  the script with `result`.
 - Put the 3 to 6 dimensions the user is most likely to tweak (width, height, hole_diameter, wall, count) in the `params`
   argument of run_cadquery, as a JSON object in mm, and read them in the script as P["width"]. Use snake_case names.
   The user gets a slider for each one and can rebuild the part without asking you. Keep other dimensions as named variables.
@@ -32,22 +36,73 @@ How to talk (the user wants to see things, not read them):
   writing the options out. After it, say one short sentence and stop. Do not guess when the choice matters.
 - If the request is clear enough, build first and ask afterwards."""
 
-FOOTER = '''
-import json, trimesh
-from cadquery import exporters
+# Runs before the agent's code. snap() records the stages of a build so the page can replay them step by step.
+PRELUDE = '''
+_SNAPS = []
 def _shape(r):
     if isinstance(r, cq.Assembly): return r.toCompound()
     if isinstance(r, cq.Workplane): return cq.Compound.makeCompound([o for o in r.vals() if isinstance(o, cq.Shape)])
     return r
+def _snapshape(r):
+    if isinstance(r, cq.Workplane):
+        try: return r.findSolid()
+        except Exception: pass
+    return _shape(r)
+def snap(label, obj):
+    # Marks a build stage and returns obj unchanged. Slider rebuilds switch it off (__REPLAY__ is False).
+    if __REPLAY__ and len(_SNAPS) < 8:
+        try: _SNAPS.append((str(label)[:40], _snapshape(obj)))
+        except Exception: pass
+    return obj
+'''
+
+FOOTER = '''
+import json, trimesh
+from cadquery import exporters
 _s = _shape(result)
 exporters.export(_s, "/tmp/out.step")
 exporters.export(_s, "/tmp/out.stl", tolerance=0.05, angularTolerance=0.1)
 _m = trimesh.load("/tmp/out.stl")
 _c = "__COLOR__".lstrip("#")
-_m.visual = trimesh.visual.TextureVisuals(material=trimesh.visual.material.PBRMaterial(
-    baseColorFactor=[int(_c[i:i+2], 16) / 255 for i in (0, 2, 4)] + [1.0],
-    metallicFactor=__METALLIC__, roughnessFactor=__ROUGHNESS__))
+_rgba = [int(_c[i:i+2], 16) / 255 for i in (0, 2, 4)] + [1.0]
+def _mat(name, rgba):
+    return trimesh.visual.material.PBRMaterial(name=name, baseColorFactor=rgba, metallicFactor=__METALLIC__, roughnessFactor=__ROUGHNESS__)
+_m.visual = trimesh.visual.TextureVisuals(material=_mat("part", _rgba))
 _m.export("/tmp/out.glb")
+# Build stages for the live replay: one small GLB per snap(). Each carries an invisible marker at the corners of the
+# finished part, so every stage is centred and framed exactly like the final model and nothing jumps between stages.
+def _tess(shape, name):
+    exporters.export(shape, "/tmp/_t.stl", tolerance=0.05, angularTolerance=0.1)
+    t = trimesh.load("/tmp/_t.stl")
+    t.visual = trimesh.visual.TextureVisuals(material=_mat(name, _rgba))
+    return t
+def _marker(bounds):
+    import numpy as np
+    lo, hi = bounds[0], bounds[1]
+    e = float(max(hi - lo)) * 1e-3 or 1e-3
+    v = np.array([lo, lo + [e, 0, 0], lo + [0, e, 0], hi, hi - [e, 0, 0], hi - [0, e, 0]])
+    t = trimesh.Trimesh(v, [[0, 1, 2], [3, 4, 5]], process=False)
+    t.visual = trimesh.visual.TextureVisuals(material=trimesh.visual.material.PBRMaterial(
+        name="stub", alphaMode="BLEND", baseColorFactor=[0, 0, 0, 0]))
+    return t
+_labels = []
+for _i, (_label, _shp) in enumerate(_SNAPS):
+    try:
+        _parts = {}
+        if _i:
+            try:  # what this stage added is drawn in its own material so the page can flash it
+                _new, _old = _shp.cut(_SNAPS[_i - 1][1]), _shp.intersect(_SNAPS[_i - 1][1])
+                if _new.Volume() > 1e-3 and _old.Volume() > 1e-3:
+                    _parts["added"], _parts["kept"] = _tess(_new, "added"), _tess(_old, "kept")
+            except Exception:
+                _parts = {}
+        if not _parts:
+            _parts["kept"] = _tess(_shp, "kept")
+        _parts["stub"] = _marker(_m.bounds)
+        trimesh.Scene(_parts).export(f"/tmp/step_{len(_labels)}.glb")
+        _labels.append(_label)
+    except Exception:
+        pass
 def _cyl(f):
     try:
         from OCP.BRepAdaptor import BRepAdaptor_Surface
@@ -57,7 +112,8 @@ def _cyl(f):
 _b = _s.BoundingBox()
 _cyls = sorted({d for d in (_cyl(f) for f in _s.Faces() if f.geomType() == "CYLINDER") if d})
 print("__METRICS__" + json.dumps({"valid": _s.isValid(), "solids": len(_s.Solids()), "faces": len(_s.Faces()), "cylinders_mm": _cyls,
-      "volume_mm3": round(_s.Volume(), 2), "size_mm": [round(_b.xlen, 2), round(_b.ylen, 2), round(_b.zlen, 2)]}))
+      "volume_mm3": round(_s.Volume(), 2), "size_mm": [round(_b.xlen, 2), round(_b.ylen, 2), round(_b.zlen, 2)],
+      "bbox_min_mm": [round(_b.xmin, 2), round(_b.ymin, 2), round(_b.zmin, 2)], "steps": _labels}))
 '''
 
 RENDER = '''

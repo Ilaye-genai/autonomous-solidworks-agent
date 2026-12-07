@@ -43,12 +43,18 @@ def translate(kind: str, data) -> list:
     """Turn one emit(kind, data) call into a list of AG-UI events."""
     if kind == "text":
         return message("assistant", str(data)) if str(data).strip() else []
+    if kind == "text_start":  # a message typed out live: START, many CONTENT events, END
+        return [_event("TEXT_MESSAGE_START", messageId=data["id"], role=data.get("role", "assistant"))]
+    if kind == "text_delta":
+        return [_event("TEXT_MESSAGE_CONTENT", messageId=data["id"], delta=data["delta"])] if data.get("delta") else []
+    if kind == "text_end":
+        return [_event("TEXT_MESSAGE_END", messageId=data["id"])]
     if kind == "voice_text":  # a line that was spoken or typed during a voice call
         text = str(data.get("text", ""))
         return message("user" if data.get("role") == "user" else "assistant", text) if text.strip() else []
     if kind == "error":
         return [run_error(data)]
-    return [custom(kind, data)]  # status, model, step, critic, usage, ui
+    return [custom(kind, data)]  # status, model, build_step, code_delta, text_retract, step, critic, usage, ui
 
 
 def sse(event: dict) -> str:

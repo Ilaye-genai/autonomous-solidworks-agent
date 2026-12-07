@@ -10,8 +10,9 @@ import uuid
 from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
-from . import agui, state
+from . import agui, state, stt
 from .agent import run_agent
 from .config import MODELS, ROOT
 from .state import clean, last_active, resets, stop_flags
@@ -130,13 +131,31 @@ def voice_token(session_id: str):
         return JSONResponse({"detail": f"Voice is not configured: {type(e).__name__}: {e}"}, status_code=503)
 
 
+@router.post("/api/transcribe")
+async def transcribe(request: Request):
+    """The dictation button: audio recorded in the browser in, plain text out. The text goes into the message box;
+    nothing is sent to the agent until the person presses Send."""
+    audio = await request.body()
+    if not audio:
+        raise HTTPException(status_code=400, detail="No audio received")
+    if len(audio) > stt.MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Recording too long")
+    try:
+        text = await run_in_threadpool(stt.transcribe, audio, request.headers.get("content-type", ""))
+    except stt.NotConfigured as e:
+        return JSONResponse({"detail": str(e)}, status_code=503)
+    except Exception as e:
+        return JSONResponse({"detail": f"Transcription failed: {type(e).__name__}"}, status_code=502)
+    return {"text": text}
+
+
 @router.put("/api/internal/upload/{sid}/{name}")
 async def upload(sid: str, name: str, request: Request, x_upload_token: str = Header("")):
     """The voice worker runs on another machine; it sends the files it built here."""
     expected = os.getenv("UPLOAD_TOKEN", "")
     if not expected or not hmac.compare_digest(x_upload_token.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Bad upload token")
-    if sid != clean(sid) or not re.fullmatch(r"[0-9a-f]{8}\.(glb|step)", name):
+    if sid != clean(sid) or not re.fullmatch(r"[0-9a-f]{8}(_s\d{1,2})?\.(glb|step)", name):
         raise HTTPException(status_code=400, detail="Bad file name")
     body = await request.body()
     if len(body) > 25_000_000:

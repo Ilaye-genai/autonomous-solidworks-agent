@@ -11,7 +11,7 @@ from langchain_core.tools import tool
 from . import state
 from .config import MODELS, ROOT
 from .guard import check_code
-from .prompts import FOOTER
+from .prompts import FOOTER, PRELUDE
 from .sandbox import get_sandbox
 
 DEFAULT_COLOR = "#8fa1b3"
@@ -63,7 +63,8 @@ def _run(sid, code, color, finish, emit, params, rerun):
     finish = finish if finish in FINISHES else "satin"
     metallic, rough = FINISHES[finish]
     footer = FOOTER.replace("__COLOR__", color).replace("__METALLIC__", str(metallic)).replace("__ROUGHNESS__", str(rough))
-    script = "import cadquery as cq\nP = " + json.dumps(params) + "\n" + code + "\n" + footer  # P holds the parameters
+    prelude = PRELUDE.replace("__REPLAY__", str(not rerun))  # slider rebuilds skip the build stages, so they stay fast
+    script = "import cadquery as cq\n" + prelude + "P = " + json.dumps(params) + "\n" + code + "\n" + footer  # P holds the parameters
     try:
         sb = get_sandbox(sid, emit)
         sb.fs.upload_file(script.encode(), "/tmp/design.py")
@@ -72,11 +73,23 @@ def _run(sid, code, color, finish, emit, params, rerun):
         if r.exit_code != 0:
             return {"ok": False, "error": out[-3000:]}
         metrics = json.loads(out.split("__METRICS__")[-1].strip().splitlines()[0])
+        labels = metrics.pop("steps", []) if not rerun else []  # the labels of the build stages, in order
+        metrics.pop("steps", None)
         state.ran_code[sid], state.last_run[sid] = True, {"metrics": metrics, "code": code, "params": params}
         ver, folder = uuid.uuid4().hex[:8], MODELS / sid
         folder.mkdir(exist_ok=True)
         for ext in ("glb", "step"):
             (folder / f"{ver}.{ext}").write_bytes(sb.fs.download_file(f"/tmp/out.{ext}"))
+        stages = []
+        for i, label in enumerate(labels):
+            try:
+                name = f"{ver}_s{len(stages)}.glb"
+                (folder / name).write_bytes(sb.fs.download_file(f"/tmp/step_{i}.glb"))
+                stages.append({"i": len(stages), "label": label, "glb": f"/models/{sid}/{name}"})
+            except Exception:  # a missing stage only makes the replay shorter
+                pass
+        for stage in stages:  # the page plays these in order, then shows the finished model
+            emit("build_step", {**stage, "n": len(stages)})
         emit("model", {"glb": f"/models/{sid}/{ver}.glb", "step": f"/models/{sid}/{ver}.step",
                        "code": code, "metrics": metrics, "color": color, "finish": finish,
                        "params": param_specs(params), "replace": rerun})
