@@ -104,10 +104,10 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 #voice[data-state=listening]{--tone:var(--ok)}
 #voice[data-state=thinking]{--tone:#b76e00}
 #voice[data-state=speaking]{--tone:var(--accent)}
-.vrow{display:flex;align-items:center;gap:12px}
-.bars{display:flex;align-items:center;justify-content:center;gap:3px;width:46px;height:34px;flex:none}
-.bars i{width:4px;height:30px;border-radius:2px;background:var(--tone);transform:scaleY(.15);transition:transform .09s linear,background .2s}
-.vtext{flex:1;min-width:0}
+#voice{text-align:center}
+#orb{display:block;width:132px;height:132px;margin:0 auto 4px}
+.vtext{min-width:0}
+.vctl{display:flex;justify-content:center;gap:8px;margin-top:10px}
 #vstate{display:block;font-weight:600}
 #vhint{display:block;font-size:12.5px;color:var(--muted)}
 .vbtn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:500;flex:none}
@@ -208,6 +208,26 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 }
 
 .empty canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+
+/* ---- live build: crossfading viewers, step badge, version ghost, pin, dimension labels, dictation ---- */
+model-viewer.mvx{opacity:0;transition:opacity .45s ease}
+model-viewer.mvx.on{opacity:1}
+model-viewer.mvx:not(.on){pointer-events:none}
+#ghost{pointer-events:none;z-index:2}
+.stepbadge{top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 8px 6px 14px;font-size:13px;font-weight:500;white-space:nowrap;max-width:calc(100% - 28px);z-index:6}
+.stepbadge .btn{padding:3px 10px}
+.dimlab{background:var(--accent);color:var(--on-accent);font:500 11px "JetBrains Mono",ui-monospace,monospace;padding:2px 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
+.pinmark{width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid #fff;box-shadow:0 0 0 3px rgba(217,79,10,.35);pointer-events:none}
+.pinchip{display:flex;align-items:center;gap:8px;margin:0 2px 8px;padding:5px 6px 5px 11px;border:1px solid var(--accent);background:var(--soft);border-radius:99px;font-size:12.5px;width:fit-content;max-width:100%}
+.pinchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pinchip button{border:0;background:none;color:inherit;font-size:16px;line-height:1;padding:0 4px}
+#dictate{width:34px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);display:grid;place-items:center;flex:none}
+#dictate:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+#dictate svg{width:18px;height:18px}
+#dictate.rec{background:var(--warn);border-color:var(--warn);color:#fff;animation:pulse 1.2s ease-in-out infinite}
+#dictate:disabled{opacity:.5;cursor:default}
+@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(180,35,24,.25)}}
+@media(max-width:860px){#orb{width:92px;height:92px}.stepbadge{top:auto;bottom:70px}#dictate{width:38px;height:38px}}
 </style>
 </head>
 <body>
@@ -237,11 +257,12 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
       <span>Conversation</span><span id="chatState">Show</span>
     </button>
     <div class="composer">
+      <div class="pinchip" id="pinchip" hidden><span id="pintxt"></span><button id="pinx" type="button" aria-label="Clear the pin">×</button></div>
       <div id="status" aria-live="polite"><span class="spin"></span><span id="stxt"></span></div>
       <div id="voice" data-state="connecting" hidden>
-        <div class="vrow">
-          <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="vtext" aria-live="polite"><span id="vstate">Connecting</span><span id="vhint"></span></div>
+        <canvas id="orb" width="264" height="264" aria-hidden="true"></canvas>
+        <div class="vtext" aria-live="polite"><span id="vstate">Connecting</span><span id="vhint"></span></div>
+        <div class="vctl">
           <button class="vbtn" id="vmute" type="button" aria-pressed="false">Mute</button>
           <button class="vbtn end" id="vend" type="button">End</button>
         </div>
@@ -250,6 +271,7 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
       </div>
       <div class="box">
         <textarea id="input" rows="1" placeholder="Describe what to design or change..." aria-label="Message"></textarea>
+        <button id="dictate" type="button" title="Dictate: speech to text" aria-label="Dictate: speech to text" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 8v8M20 11v2"/></svg></button>
         <button id="call" type="button" title="Start voice call" aria-label="Start voice call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
         <button id="send" type="button" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </div>
@@ -262,9 +284,12 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
     <div class="empty" id="ph">
       <canvas id="anim" aria-hidden="true"></canvas>
     </div>
-    <model-viewer id="mv" camera-controls auto-rotate auto-rotate-delay="2000" environment-image="neutral" shadow-intensity="1.1" shadow-softness="1" exposure="1.05" interaction-prompt="none" touch-action="none" min-camera-orbit="auto auto 5%" max-camera-orbit="auto auto 400%" hidden></model-viewer>
+    <model-viewer id="mv" class="mvx" camera-controls auto-rotate auto-rotate-delay="2000" environment-image="neutral" shadow-intensity="1.1" shadow-softness="1" exposure="1.05" interaction-prompt="none" touch-action="none" min-camera-orbit="auto auto 5%" max-camera-orbit="auto auto 400%" hidden></model-viewer>
+
+    <model-viewer id="ghost" environment-image="neutral" exposure="1.05" shadow-intensity="0" interaction-prompt="none" hidden></model-viewer>
 
     <div class="glass vers" id="vers" hidden></div>
+    <div class="glass stepbadge" id="stepbadge" hidden><span id="steptxt"></span><button class="btn" id="skip" type="button">Skip</button></div>
 
     <button class="glass mobile-tool-toggle" id="toolToggle" type="button" aria-expanded="false" hidden>
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
@@ -287,11 +312,13 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
       <button class="ib" id="zin" type="button" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg></button>
       <button class="ib" id="zout" type="button" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/></svg></button>
       <button class="ib" id="home" type="button" title="Fit to screen" aria-label="Fit to screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button class="ib" id="dimBtn" type="button" title="Show dimensions" aria-label="Show dimensions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10M21 7v10M3 12h18M7 9l-4 3 4 3M17 9l4 3-4 3"/></svg></button>
+      <button class="ib" id="ghostBtn" type="button" title="Overlay the previous version" aria-label="Overlay the previous version" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="12" height="12" rx="2"/><rect x="9" y="4" width="12" height="12" rx="2" stroke-dasharray="3 2"/></svg></button>
       <button class="ib" id="shot" type="button" title="Save image" aria-label="Save image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     </div>
 
     <div class="glass" id="drawer" hidden>
-      <header><span>CadQuery code</span><span><button class="btn" id="copy" type="button">Copy</button> <button class="ib" id="closeCode" type="button" aria-label="Close" style="display:inline-grid;vertical-align:middle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span></header>
+      <header><span id="drawerTitle">CadQuery code</span><span><button class="btn" id="copy" type="button">Copy</button> <button class="ib" id="closeCode" type="button" aria-label="Close" style="display:inline-grid;vertical-align:middle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span></header>
       <pre id="code"></pre>
     </div>
 
@@ -311,9 +338,12 @@ model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:tra
 <script>
 const $ = id => document.getElementById(id);
 const sid = sessionStorage.sid || (sessionStorage.sid = crypto.randomUUID());
-const log = $("log"), mv = $("mv"), input = $("input"), sendBtn = $("send");
+const log = $("log"), input = $("input"), sendBtn = $("send");
+const mvA = $("mv"), mvB = mvA.cloneNode(false), ghost = $("ghost"); // two viewers that crossfade, so a new model never blinks in
+mvB.id = "mv2"; mvA.after(mvB);
 const SW = ["#8fa1b3", "#c0392b", "#2563eb", "#16a34a", "#f59e0b", "#1f2937", "#f3f4f6"];
-let versions = [], cur = -1, userColor = null, busy = false;
+let mv = mvA, versions = [], cur = -1, userColor = null, busy = false, ghostOn = false, dimsOn = false, skipReplay = false;
+const STEP_MS = 1100; // how long each build stage stays on screen
 
 /* ---- tiny safe markdown: escape first, then **bold**, `code`, - bullets ---- */
 const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -340,25 +370,151 @@ function add(cls, text) {
 function setStatus(t) { $("status").classList.toggle("on", !!t); $("stxt").textContent = t || ""; }
 
 /* ---- viewer ---- */
-function applyColor() {
-  if (!userColor || !mv.model) return;
-  mv.model.materials.forEach(m => m.pbrMetallicRoughness.setBaseColorFactor(userColor));
+function applyColor(el = mv) {
+  if (!userColor || !el.model) return;
+  el.model.materials.forEach(m => { if (m.name !== "stub") m.pbrMetallicRoughness.setBaseColorFactor(userColor); });
 }
-mv.addEventListener("load", applyColor);
+[mvA, mvB].forEach(el => el.addEventListener("load", () => applyColor(el)));
+
+/* ---- showing a model: the new one loads out of sight, then fades in over the old one at the same camera angle ---- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let swapQ = Promise.resolve();
+function swapModel(url, opts = {}) { return swapQ = swapQ.then(() => doSwap(url, opts)).catch(() => {}); }
+function doSwap(url, { keepFrame = false, flash = false } = {}) {
+  return new Promise(resolve => {
+    const old = mv, next = old === mvA ? mvB : mvA, first = old.hidden || !old.getAttribute("src");
+    let done = false, timer = 0;
+    const onLoad = () => finish(true), onErr = () => finish(false);
+    function finish(ok) {
+      if (done) return; done = true; clearTimeout(timer);
+      next.removeEventListener("load", onLoad); next.removeEventListener("error", onErr);
+      if (!ok) { next.hidden = true; resolve(); return; }
+      if (!first) { // same camera angle as before; a build stage or slider rebuild keeps the zoom too, a different version re-frames
+        const o = old.getCameraOrbit(), t = old.getCameraTarget();
+        next.cameraOrbit = keepFrame ? o.toString() : `${o.theta}rad ${o.phi}rad auto`;
+        next.cameraTarget = keepFrame ? `${t.x}m ${t.y}m ${t.z}m` : "auto auto auto";
+        next.jumpCameraToGoal();
+      }
+      if (old.hasAttribute("auto-rotate")) next.setAttribute("auto-rotate", ""); else next.removeAttribute("auto-rotate");
+      next.classList.add("on"); old.classList.remove("on"); mv = next;
+      if (flash) flashAdded(next);
+      if (!first) setTimeout(() => { if (mv !== old) old.hidden = true; }, 500);
+      resolve();
+    }
+    next.addEventListener("load", onLoad); next.addEventListener("error", onErr);
+    timer = setTimeout(() => finish(false), 20000);
+    next.hidden = false; next.classList.remove("on");
+    if (next.getAttribute("src") === url && next.loaded) finish(true); else next.src = url;
+  });
+}
+function flashAdded(el) { // what a build stage added glows in the accent colour, then settles
+  const added = el.model && el.model.materials.find(m => m.name === "added");
+  if (!added) return;
+  const was = [...added.pbrMetallicRoughness.baseColorFactor];
+  added.pbrMetallicRoughness.setBaseColorFactor(getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
+  setTimeout(() => { try { added.pbrMetallicRoughness.setBaseColorFactor(was); } catch (e) {} }, 800);
+}
+
+/* ---- version ghost: the previous version as a see-through overlay (aligned by centre) ---- */
+function aimGhost() {
+  if (ghost.hidden || !mv.getCameraOrbit) return;
+  try {
+    const t = mv.getCameraTarget();
+    ghost.cameraOrbit = mv.getCameraOrbit().toString(); ghost.cameraTarget = `${t.x}m ${t.y}m ${t.z}m`; ghost.jumpCameraToGoal();
+  } catch (e) {}
+}
+function syncGhost() {
+  $("ghostBtn").hidden = versions.length < 2;
+  $("ghostBtn").classList.toggle("on", ghostOn);
+  const prev = ghostOn && cur > 0 ? versions[cur - 1] : null;
+  ghost.hidden = !prev;
+  if (!prev) return;
+  if (ghost.getAttribute("src") !== prev.glb) ghost.src = prev.glb; else aimGhost();
+}
+ghost.addEventListener("load", () => {
+  ghost.model.materials.forEach(m => { m.setAlphaMode("BLEND"); m.pbrMetallicRoughness.setBaseColorFactor([0.2, 0.55, 1, 0.3]); });
+  aimGhost();
+});
+[mvA, mvB].forEach(el => el.addEventListener("camera-change", () => { if (el === mv) aimGhost(); }));
+$("ghostBtn").onclick = () => { ghostOn = !ghostOn; syncGhost(); };
+
+/* ---- dimensions: three labels on the edges of the part's bounding box ---- */
+function renderDims() {
+  [mvA, mvB].forEach(el => el.querySelectorAll(".dimlab").forEach(n => n.remove()));
+  $("dimBtn").classList.toggle("on", dimsOn);
+  const v = versions[cur];
+  if (!dimsOn || !v || !mv.getDimensions) return;
+  const c = mv.getBoundingBoxCenter(), d = mv.getDimensions(), s = v.metrics.size_mm;
+  [[c.x, c.y - d.y / 2, c.z + d.z / 2], [c.x + d.x / 2, c.y, c.z + d.z / 2], [c.x + d.x / 2, c.y - d.y / 2, c.z]].forEach(([x, y, z], k) => {
+    const b = document.createElement("div");
+    b.className = "dimlab"; b.slot = "hotspot-dim" + k; b.dataset.position = `${x}m ${y}m ${z}m`; b.dataset.normal = "0 0 0";
+    b.textContent = "XYZ"[k] + " " + s[k] + " mm"; mv.appendChild(b);
+  });
+}
+$("dimBtn").onclick = () => { dimsOn = !dimsOn; renderDims(); };
+
+/* ---- click-to-edit: click the model to pin a spot; the next message tells the agent where ---- */
+let pin = null;
+function clearPin() {
+  pin = null; $("pinchip").hidden = true;
+  [mvA, mvB].forEach(el => el.querySelectorAll(".pinmark").forEach(n => n.remove()));
+}
+$("pinx").onclick = clearPin;
+function pickPoint(cx, cy) {
+  const v = versions[cur];
+  if (!v || !mv.positionAndNormalFromPoint) return;
+  const hit = mv.positionAndNormalFromPoint(cx, cy);
+  if (!hit) return;
+  const c = mv.getBoundingBoxCenter(), d = mv.getDimensions(), size = v.metrics.size_mm, lo = v.metrics.bbox_min_mm || [0, 0, 0], at = {};
+  ["x", "y", "z"].forEach((k, i) => { // from the viewer's units to millimetres, in the CadQuery script's own coordinates
+    const f = d[k] > 0 ? size[i] / d[k] : 1;
+    at[k] = Math.round((lo[i] + (hit.position[k] - (c[k] - d[k] / 2)) * f) * 10) / 10;
+  });
+  const n = hit.normal, big = ["x", "y", "z"].reduce((a, k) => Math.abs(n[k]) > Math.abs(n[a]) ? k : a, "x");
+  const face = Math.abs(n[big]) > 0.8 ? (n[big] > 0 ? "+" : "-") + big.toUpperCase() : "";
+  clearPin(); pin = { at, face };
+  const mark = document.createElement("div");
+  mark.className = "pinmark"; mark.slot = "hotspot-pin";
+  mark.dataset.position = hit.position.toString(); mark.dataset.normal = hit.normal.toString();
+  mv.appendChild(mark);
+  $("pintxt").textContent = `Pinned: ${face ? face + " face" : "surface"} near x ${at.x}, y ${at.y}, z ${at.z} mm`;
+  $("pinchip").hidden = false;
+}
+function pinNote() { // goes in front of the next message to the agent, then the pin is cleared
+  if (!pin) return "";
+  const m = versions[cur] && versions[cur].metrics, lo = m && m.bbox_min_mm, r = n => +n.toFixed(2);
+  const span = lo ? ` The part spans x ${lo[0]} to ${r(lo[0] + m.size_mm[0])}, y ${lo[1]} to ${r(lo[1] + m.size_mm[1])}, z ${lo[2]} to ${r(lo[2] + m.size_mm[2])} mm.` : "";
+  const note = `[The user clicked the model at x=${pin.at.x}, y=${pin.at.y}, z=${pin.at.z} mm in the script's coordinates, on ${pin.face ? "a face pointing " + pin.face : "a curved or angled surface"}.${span} Treat "this", "here" or "that" in their message as this spot.]\n`;
+  clearPin(); return note;
+}
+function wire(el) { // a click that is not a drag pins a spot; a double-click focuses on it
+  let down = null;
+  el.addEventListener("pointerdown", e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  el.addEventListener("pointerup", e => {
+    const d = down; down = null;
+    if (d && el === mv && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5 && performance.now() - d.t < 350) pickPoint(e.clientX, e.clientY);
+  });
+  el.addEventListener("dblclick", onDbl);
+}
+function onDbl(e) {
+  const hit = mv.positionAndNormalFromPoint(e.clientX, e.clientY); if (!hit) return;
+  const p = hit.position; mv.cameraTarget = `${p.x}m ${p.y}m ${p.z}m`; zoom(0.55);
+}
+[mvA, mvB].forEach(wire);
+$("skip").onclick = () => { skipReplay = true; };
 
 function codeText(v) { // the parameters are defined for the script by the server, so show them at the top
   const p = Object.fromEntries((v.params || []).map(s => [s.key, s.value]));
   return (Object.keys(p).length ? "P = " + JSON.stringify(p) + "\n\n" : "") + v.code;
 }
-function show(i) {
+function show(i, keepFrame = false) {
   document.body.classList.add("has-design");
   $("chat")?.classList.remove("expanded");
   $("chatToggle")?.setAttribute("aria-expanded", "false");
   $("chatState").textContent = "Show";
-  const v = versions[i]; cur = i; userColor = null;
-  ["ph"].forEach(k => $(k).hidden = true);
-  ["mv", "tools", "info", "vers", "toolToggle"].forEach(k => $(k).hidden = false);
-  mv.src = v.glb;
+  const v = versions[i]; cur = i; userColor = null; clearPin();
+  $("ph").hidden = true;
+  ["tools", "info", "vers", "toolToggle"].forEach(k => $(k).hidden = false);
   $("pick").value = v.color || "#8fa1b3";
   markSwatch(v.color);
   const x = v.metrics;
@@ -366,7 +522,7 @@ function show(i) {
   $("dot").classList.toggle("bad", !x.valid);
   $("size").textContent = x.size_mm.join(" × ") + " mm";
   $("vol").textContent = x.volume_mm3.toLocaleString() + " mm³";
-  $("dlStep").href = v.step; $("dlGlb").href = v.glb; $("code").textContent = codeText(v);
+  $("dlStep").href = v.step; $("dlGlb").href = v.glb; $("code").textContent = codeText(v); $("drawerTitle").textContent = "CadQuery code";
   const vs = $("vers"); vs.innerHTML = "";
   vs.hidden = versions.length < 2;
   versions.forEach((_, n) => {
@@ -375,6 +531,8 @@ function show(i) {
     b.onclick = () => show(n); vs.appendChild(b);
   });
   renderParams();
+  syncGhost();
+  return swapModel(v.glb, { keepFrame }).then(() => { renderDims(); syncGhost(); }); // crossfades from the model on screen
 }
 
 /* ---- sliders: one per parameter the agent exposed; moving one rebuilds the part without the language model ---- */
@@ -408,6 +566,7 @@ async function rerun(values) {
     if (!res.ok) throw new Error("HTTP " + res.status);
     await readStream(res);
   } catch (e) { add("err", "Could not rebuild: " + e.message); renderParams(); }
+  await chain; // the rebuilt model may still be fading in
   rerunning = false; rerunTarget = -1; setStatus(""); $("view").classList.toggle("busy", busy);
   if (pendingRerun) { const next = pendingRerun; pendingRerun = null; rerun(next); }
 }
@@ -450,7 +609,7 @@ $("theme").onclick = () => applyTheme(document.documentElement.dataset.theme ===
 applyTheme(document.documentElement.dataset.theme);
 $("rot").onclick = () => { mv.toggleAttribute("auto-rotate"); $("rot").classList.toggle("on", mv.hasAttribute("auto-rotate")); };
 $("home").onclick = () => { mv.cameraTarget = "auto auto auto"; mv.cameraOrbit = "auto auto auto"; mv.fieldOfView = "auto"; };
-$("codeBtn").onclick = () => $("drawer").hidden = !$("drawer").hidden;
+$("codeBtn").onclick = () => { codeAuto = false; $("drawer").hidden = !$("drawer").hidden; };
 $("closeCode").onclick = () => $("drawer").hidden = true;
 $("copy").onclick = async () => { await navigator.clipboard.writeText($("code").textContent); $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy", 1200); };
 
@@ -485,13 +644,39 @@ function msgEnd(id) { delete live[id]; if (room) setStatus(""); }
 function say(role, text) { const id = "m" + Math.random(); msgStart(id, role); msgDelta(id, text); msgEnd(id); }
 function runError(message) { add("err", message); if (rerunning) renderParams(); }
 
-function addModel(d) {
-  if (d.replace && rerunTarget >= 0 && versions[rerunTarget]) { // a slider rebuild replaces the version it came from
-    const old = versions[rerunTarget].params || [];
+/* Models and build stages arrive as events; they are shown one after another, in order. */
+let chain = Promise.resolve(), replayed = false, codeBuf = "", codeAuto = false, codeFrame = 0;
+const enqueue = fn => (chain = chain.then(fn).catch(e => console.error(e)));
+
+function codeDelta(d) { // the CadQuery code appears in the drawer while the model is still writing it
+  if (d.start) {
+    codeBuf = ""; setStatus("Writing the CadQuery code...");
+    $("drawerTitle").textContent = "Writing CadQuery…";
+    if ($("drawer").hidden) { $("drawer").hidden = false; codeAuto = true; }
+  }
+  codeBuf += d.delta;
+  if (!codeFrame) codeFrame = requestAnimationFrame(() => { codeFrame = 0; $("code").textContent = codeBuf; $("code").scrollTop = $("code").scrollHeight; });
+}
+
+async function playStep(d) { // one stage of the build: it fades in, what it added glows, then it holds for a moment
+  if (skipReplay) return;
+  replayed = true; ghost.hidden = true;
+  $("ph").hidden = true; document.body.classList.add("has-design");
+  $("stepbadge").hidden = false; $("steptxt").textContent = `Step ${d.i + 1} of ${d.n} · ${d.label}`;
+  await swapModel(d.glb, { keepFrame: true, flash: true });
+  for (let t = 0; t < STEP_MS && !skipReplay; t += 100) await sleep(100);
+}
+
+async function addModel(d, target) {
+  $("stepbadge").hidden = true;
+  const keep = replayed || (d.replace && target >= 0); replayed = false; // stages and rebuilds keep the camera framing
+  if (codeAuto) { $("drawer").hidden = true; codeAuto = false; }
+  if (d.replace && target >= 0 && versions[target]) { // a slider rebuild replaces the version it came from
+    const old = versions[target].params || [];
     d.params = (d.params || []).map(p => { const o = old.find(x => x.key === p.key); return o ? { ...p, min: o.min, max: o.max, step: o.step } : p; });
-    versions[rerunTarget] = d;
-    if (cur === rerunTarget) show(cur);
-  } else { versions.push(d); show(versions.length - 1); }
+    versions[target] = d;
+    if (cur === target) await show(cur, true);
+  } else { versions.push(d); await show(versions.length - 1, keep); }
   if (room) setStatus("");
 }
 
@@ -516,7 +701,13 @@ function renderChoices(d) { // buttons instead of a paragraph of options; a clic
 
 function custom(name, d) {
   if (name === "status") setStatus(d);
-  else if (name === "model") addModel(d);
+  else if (name === "model") { const target = rerunTarget; enqueue(() => addModel(d, target)); }
+  else if (name === "build_step") enqueue(() => playStep(d));
+  else if (name === "code_delta") codeDelta(d);
+  else if (name === "text_retract") { // words typed before a tool call were narration: they go to the status line instead
+    const m = live[d.id]; if (m) { m.el.remove(); delete live[d.id]; }
+    setStatus((d.text || "").slice(0, 90));
+  }
   else if (name === "ui") { if (d.kind === "choices") renderChoices(d); }
   else if (name === "step") {
     const el = document.createElement("div"); el.className = "step " + (d.ok ? "ok" : "bad");
@@ -548,18 +739,20 @@ async function readStream(res) { // server-sent events: one "data: {json}" line 
     }
   }
 }
-async function ask(message) {
-  add("me", message); busy = true; setStop(true); setStatus("Thinking...");
+async function ask(message, note = "") {
+  add("me", message); busy = true; skipReplay = false; setStop(true); setStatus("Thinking...");
   try {
-    const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: sid, message }) });
+    const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: sid, message: note + message }) });
     if (!res.ok) throw new Error("HTTP " + res.status);
     await readStream(res);
   } catch (e) { add("err", "Connection problem: " + e.message); }
+  await chain; // the last build stage and the finished model are still on their way to the screen
   busy = false; setStop(false); setStatus(""); input.focus();
 }
 function reply(text) { // one place for "the user says something", by chat or during a voice call
-  if (room) { room.localParticipant.sendText(text, { topic: "lk.chat" }).catch(e => add("err", "Voice: " + e.message)); return; }
-  ask(text);
+  const note = pinNote(); // a pinned spot on the model goes in front of the message
+  if (room) { room.localParticipant.sendText(note + text, { topic: "lk.chat" }).catch(e => add("err", "Voice: " + e.message)); return; }
+  ask(text, note);
 }
 const ARROW = sendBtn.innerHTML, SQUARE = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
 function setStop(on) {
@@ -582,7 +775,10 @@ document.querySelectorAll(".chip").forEach(c => c.onclick = () => { input.value 
 $("reset").onclick = async () => {
   await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: sid, message: "" }) });
   versions = []; cur = -1; sessionTokens = 0; pendingRerun = null; $("total").textContent = ""; log.innerHTML = '<div class="msg bot"><p>New design started. What should we build?</p></div>';
-  ["mv", "tools", "info", "vers", "drawer", "params", "toolToggle"].forEach(k => $(k).hidden = true);
+  skipReplay = false; replayed = false; ghostOn = false; dimsOn = false; codeAuto = false; clearPin();
+  ["tools", "info", "vers", "drawer", "params", "toolToggle", "stepbadge", "ghost", "ghostBtn"].forEach(k => $(k).hidden = true);
+  [mvA, mvB, ghost].forEach(el => { el.hidden = true; el.classList.remove("on"); el.removeAttribute("src"); el.querySelectorAll(".dimlab").forEach(n => n.remove()); });
+  mv = mvA; $("dimBtn").classList.remove("on"); $("ghostBtn").classList.remove("on");
   document.body.classList.remove("has-design");
   $("view").classList.remove("controls-open");
   $("chat").classList.remove("expanded");
@@ -596,10 +792,6 @@ $("reset").onclick = async () => {
 function zoom(f) { const o = mv.getCameraOrbit(); o.radius *= f; mv.autoRotate = false; $("rot").classList.remove("on"); mv.cameraOrbit = o.toString(); }
 $("zin").onclick = () => zoom(0.75);
 $("zout").onclick = () => zoom(1.33);
-mv.addEventListener("dblclick", e => {
-  const hit = mv.positionAndNormalFromPoint(e.clientX, e.clientY); if (!hit) return;
-  const p = hit.position; mv.cameraTarget = `${p.x}m ${p.y}m ${p.z}m`; zoom(0.55);
-});
 $("shot").onclick = async () => {
   const b = await mv.toBlob({ mimeType: "image/png" }), a = document.createElement("a");
   a.href = URL.createObjectURL(b); a.download = "design.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -613,7 +805,8 @@ const STATES = {
   speaking: ["Speaking", "You can interrupt at any time"],
   muted: ["Muted", "The agent cannot hear you"]
 };
-const bars = [...document.querySelectorAll(".bars i")];
+const orb = $("orb"), octx = orb.getContext("2d");
+let orbLevel = 0;
 let connecting = null, agentState = "connecting", muted = false, noAgentTimer = 0, frame = 0;
 
 function renderVoice() {
@@ -623,17 +816,31 @@ function renderVoice() {
   $("vhint").textContent = STATES[key][1];
 }
 
-function meter() { // bars follow whoever is talking
+function drawOrb(level, t) { // a soft blob that swells with the voice: yours while listening, the agent's while speaking
+  const s = orb.width, c = s / 2, tone = getComputedStyle($("voice")).getPropertyValue("--tone").trim() || "#98a2b3";
+  orbLevel += (level - orbLevel) * 0.18;
+  octx.clearRect(0, 0, s, s);
+  octx.shadowColor = tone; octx.shadowBlur = 26 + orbLevel * 30;
+  for (let layer = 2; layer >= 0; layer--) {
+    octx.beginPath();
+    for (let k = 0; k <= 96; k++) {
+      const a = k / 96 * Math.PI * 2;
+      const wob = Math.sin(a * 3 + t * (1.2 + layer * 0.5) + layer) * 0.6 + Math.sin(a * 5 - t * (0.9 + layer * 0.3)) * 0.4;
+      const r = s * (0.22 + layer * 0.035) + wob * s * (0.012 + orbLevel * 0.11) * (1 - layer * 0.2);
+      const x = c + Math.cos(a) * r, y = c + Math.sin(a) * r;
+      if (k) octx.lineTo(x, y); else octx.moveTo(x, y);
+    }
+    octx.closePath(); octx.fillStyle = tone; octx.globalAlpha = layer === 0 ? 0.92 : layer === 1 ? 0.2 : 0.1; octx.fill();
+  }
+  octx.globalAlpha = 1; octx.shadowBlur = 0;
+}
+
+function meter() { // the orb follows whoever is talking
   const r = room || connecting; if (!r) return;
   let level = agentState === "speaking" ? 0 : (r.localParticipant.audioLevel || 0);
   if (agentState === "speaking") r.remoteParticipants.forEach(p => level = Math.max(level, p.audioLevel || 0));
-  const t = performance.now() / 160;
-  const idle = agentState === "thinking" || agentState === "connecting";
-  bars.forEach((bar, i) => {
-    const wave = (Math.sin(t + i * 0.9) + 1) / 2;
-    const height = idle ? 0.15 + 0.45 * wave : 0.15 + Math.min(1, level * 2.5) * (0.55 + 0.45 * wave);
-    bar.style.transform = `scaleY(${Math.min(1, height)})`;
-  });
+  const t = performance.now() / 1000, idle = agentState === "thinking" || agentState === "connecting";
+  drawOrb(idle ? 0.1 + 0.08 * Math.sin(t * 3) : Math.min(1, level * 2.5), t);
   frame = requestAnimationFrame(meter);
 }
 
@@ -642,7 +849,7 @@ function endCall() {
   room = connecting = null;
   clearTimeout(noAgentTimer); cancelAnimationFrame(frame);
   if (r) r.disconnect();
-  $("voice").hidden = true; $("vsound").hidden = true; $("vcap").textContent = "";
+  $("voice").hidden = true; $("vsound").hidden = true; $("vcap").textContent = ""; $("dictate").hidden = false;
   $("call").classList.remove("live"); $("call").title = "Start voice call"; $("call").setAttribute("aria-label", "Start voice call");
   document.querySelectorAll("audio.lk").forEach(a => a.remove());
   setStatus("");
@@ -655,6 +862,7 @@ async function startCall() {
   const rm = new L.Room();
   connecting = rm; agentState = "connecting"; muted = false;
   $("vmute").textContent = "Mute"; $("vmute").classList.remove("on"); $("vmute").setAttribute("aria-pressed", "false");
+  if (recorder) stopDictation(); $("dictate").hidden = true; // a call listens by itself
   $("voice").hidden = false; $("call").classList.add("live"); $("call").title = "End voice call"; $("call").setAttribute("aria-label", "End voice call");
   renderVoice(); meter();
   const current = () => connecting === rm || room === rm;
@@ -705,6 +913,52 @@ $("vmute").onclick = async () => {
   renderVoice();
 };
 $("reset").addEventListener("click", endCall);
+
+/* ---- dictation: press the mic, speak, press again. Groq turns it into text in the message box; nothing is sent ---- */
+let recorder = null, recStream = null, recChunks = [], recTimer = 0;
+function setDictate(state) { // "idle", "rec" or "busy"
+  const b = $("dictate");
+  b.classList.toggle("rec", state === "rec"); b.disabled = state === "busy";
+  b.title = state === "rec" ? "Stop and turn into text" : "Dictate: speech to text";
+  b.setAttribute("aria-label", b.title); b.setAttribute("aria-pressed", String(state === "rec"));
+}
+async function startDictation() {
+  if (room || connecting) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { add("err", "Dictation: this browser cannot record audio."); return; }
+  try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { add("err", "Dictation: microphone access was blocked."); return; }
+  const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(t => MediaRecorder.isTypeSupported(t)) || "";
+  recChunks = []; recorder = new MediaRecorder(recStream, type ? { mimeType: type } : undefined);
+  recorder.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
+  recorder.onstop = () => finishDictation(recorder.mimeType || type || "audio/webm");
+  recorder.start();
+  setDictate("rec"); setStatus("Listening... tap the mic again to stop");
+  recTimer = setTimeout(stopDictation, 120000); // two minutes at most
+}
+function stopDictation() { clearTimeout(recTimer); if (recorder && recorder.state !== "inactive") recorder.stop(); }
+async function finishDictation(mime) {
+  recStream?.getTracks().forEach(t => t.stop()); recStream = null; recorder = null;
+  const blob = new Blob(recChunks, { type: mime }); recChunks = [];
+  if (blob.size < 1500) { setDictate("idle"); setStatus(busy ? "Thinking..." : ""); return; } // nothing was said
+  setDictate("busy"); setStatus("Turning your speech into text...");
+  try {
+    const res = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": mime }, body: blob });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || "HTTP " + res.status);
+    if (data.text) { // goes in at the cursor, so it can be edited before sending
+      const a = input.selectionStart ?? input.value.length, b = input.selectionEnd ?? a;
+      const before = input.value.slice(0, a), after = input.value.slice(b), gap = before && !/\s$/.test(before) ? " " : "";
+      input.value = before + gap + data.text + after; grow();
+      const pos = (before + gap + data.text).length; input.focus(); input.setSelectionRange(pos, pos);
+    } else add("err", "Dictation: no words were heard.");
+  } catch (e) { add("err", "Dictation: " + e.message); }
+  setDictate("idle"); setStatus(busy ? "Thinking..." : "");
+}
+$("dictate").onclick = () => recorder ? stopDictation() : startDictation();
+$("reset").addEventListener("click", () => { // a new design drops a recording in progress
+  if (!recorder) return;
+  recorder.onstop = null; stopDictation(); recStream?.getTracks().forEach(t => t.stop()); recorder = null; setDictate("idle"); setStatus("");
+});
 
 /* ---- draggable divider ---- */
 const dv = $("divider");
